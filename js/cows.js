@@ -22,7 +22,7 @@ export function penHeight(pen, x, y) {
   return (H[j][i] * (1 - u) + H[j][i + 1] * u) * (1 - v) + (H[j + 1][i] * (1 - u) + H[j + 1][i + 1] * u) * v;
 }
 
-export function createCows({ scene, camera, onChange = () => {} }) {
+export function createCows({ scene, camera, renderer = null, onChange = () => {} }) {
   const group = new THREE.Group(); scene.add(group);
   const state = { ready: false, cows: [], pen: null, k: 0.95 };
   const rand = (a, b) => a + Math.random() * (b - a);
@@ -32,12 +32,16 @@ export function createCows({ scene, camera, onChange = () => {} }) {
     let pending = 0;
     for (const [name, m] of Object.entries(meta)) {
       pending++;
-      tex[name] = loader.load(DIR + m.file, () => { if (--pending === 0) { state.ready = true; onChange(); } });
-      tex[name].colorSpace = THREE.NoColorSpace;
+      const t = loader.load(DIR + m.file, () => {
+        const fin = () => { renderer?.initTexture?.(t); if (--pending === 0) { state.ready = true; renderer?.compileAsync?.(group, camera)?.catch(() => {}); onChange(); } };
+        if (t.image?.decode) t.image.decode().then(fin, fin); else fin();
+      });
+      t.colorSpace = THREE.NoColorSpace;
+      tex[name] = t;
     }
     for (const [x, y, h, coat] of HERD) {
       const m = meta[coat]; if (!m) continue;
-      const mat = new THREE.ShaderMaterial({ uniforms: { tAtlas: { value: tex[coat] }, uCell: { value: new THREE.Vector4(0, 0, 1, 1) }, uDepth: { value: 0.5 }, uTint: { value: 0.95 } },
+      const mat = new THREE.ShaderMaterial({ uniforms: { tAtlas: { value: tex[coat] }, uCell: { value: new THREE.Vector4(0, 0, 1, 1) }, uCellNext: { value: new THREE.Vector4(0, 0, 1, 1) }, uBlend: { value: 0 }, uDepth: { value: 0.5 }, uTint: { value: 0.95 } },
         vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false });
       const mesh = new THREE.Mesh(new THREE.PlaneGeometry(m.size, m.size), mat); mesh.visible = false; group.add(mesh);
       state.cows.push({ m, mesh, x, y, heading: h * Math.PI / 180, phase: Math.random(), idle: Math.random(), mode: 'graze', timer: rand(3, 15), tx: x, ty: y, moved: 0 });
@@ -64,20 +68,27 @@ export function createCows({ scene, camera, onChange = () => {} }) {
     const dx = c.tx - c.x, dy = c.ty - c.y, dist = Math.hypot(dx, dy);
     const want = Math.atan2(dy, dx), dh = Math.atan2(Math.sin(want - c.heading), Math.cos(want - c.heading));
     c.heading += Math.sign(dh) * Math.min(Math.abs(dh), 1.2 * dt);
-    if (Math.abs(dh) > 0.6) return 0.0001;    // turning on the spot first
-    const step = Math.min(dist, c.m.speed * dt);
+    const step = Math.min(dist, c.m.speed * dt * Math.max(0.2, Math.cos(dh)));
     if (state.cows.some((o) => o !== c && Math.hypot(o.x - c.x - Math.cos(c.heading) * 0.6, o.y - c.y - Math.sin(c.heading) * 0.6) < 2.0)) { c.mode = 'graze'; c.timer = rand(4, 10); return 0; }
     c.x += Math.cos(c.heading) * step; c.y += Math.sin(c.heading) * step;
     if (dist - step < 0.05) { c.mode = 'graze'; c.timer = rand(8, 25); }
     return step;
   }
   function draw(c, dt, reduced) {
-    const { m, mesh } = c;
-    if (c.moved > 0.001) c.phase = (c.phase + c.moved / (m.stride / 0.65)) % 1;
+    const { m, mesh } = c, walking = c.moved > 0.0005;
+    if (walking) c.phase = (c.phase + c.moved / (m.stride / 0.65)) % 1;
     else c.idle = (c.idle + dt * (reduced ? 0 : 0.18)) % 1;
-    const col = c.moved > 0.001 ? Math.floor(c.phase * m.walk) % m.walk : m.walk + (Math.floor(c.idle * m.idle) % m.idle);
     const row = spriteHeading(c.x - VIEW.x, c.y - VIEW.y, c.heading, m.headings);
-    mesh.material.uniforms.uCell.value.set(col / m.cols, 1 - (row + 1) / m.rows, 1 / m.cols, 1 / m.rows);
+    const du = 1 / m.cols, dv = 1 / m.rows, ry = 1 - (row + 1) * dv, u = mesh.material.uniforms;
+    if (walking) {
+      const f = (c.phase * m.walk) % m.walk, c0 = Math.floor(f) % m.walk, c1 = (c0 + 1) % m.walk;
+      u.uCell.value.set(c0 * du, ry, du, dv); u.uCellNext.value.set(c1 * du, ry, du, dv);
+      u.uBlend.value = reduced ? 0 : f - Math.floor(f);
+    } else {
+      const f = (c.idle * m.idle) % m.idle, i0 = Math.floor(f) % m.idle, i1 = (i0 + 1) % m.idle;
+      u.uCell.value.set((m.walk + i0) * du, ry, du, dv); u.uCellNext.value.set((m.walk + i1) * du, ry, du, dv);
+      u.uBlend.value = reduced ? 0 : f - Math.floor(f);
+    }
     const gz = penHeight(state.pen, c.x, c.y);
     toThree(c.x, c.y, gz, mesh.position); mesh.lookAt(VIEW.target); mesh.translateY((m.groundY - 0.5) * m.size);
     const ox = c.x - VIEW.x, oy = c.y - VIEW.y, len = Math.hypot(ox, oy) || 1;

@@ -83,15 +83,18 @@ export class NavGrid {
   path(ax, ay, bx, by) {
     const [si, sj] = this.cellOf(ax, ay), [ti, tj] = this.cellOf(bx, by);
     if (!this.ok(ti, tj)) return null;
-    const W = this.w, start = sj * W + si, goal = tj * W + ti;
-    const g = new Float32Array(W * this.h).fill(Infinity), from = new Int32Array(W * this.h).fill(-1), done = new Uint8Array(W * this.h);
-    const open = [[0, start]]; g[start] = 0;
-    const hfn = (k) => Math.hypot((k % W) - ti, Math.floor(k / W) - tj);
-    const push = (item) => { open.push(item); let i = open.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (open[p][0] <= open[i][0]) break; [open[p], open[i]] = [open[i], open[p]]; i = p; } };
-    const pop = () => { const top = open[0], last = open.pop(); if (open.length) { open[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < open.length && open[l][0] < open[m][0]) m = l; if (r < open.length && open[r][0] < open[m][0]) m = r; if (m === i) break; [open[m], open[i]] = [open[i], open[m]]; i = m; } } return top; };
+    if (this.clear(ax, ay, bx, by)) return [[bx, by]];
+    const W = this.w, N = W * this.h, start = sj * W + si, goal = tj * W + ti;
+    if (!this._g) { this._g = new Float32Array(N); this._from = new Int32Array(N); this._done = new Uint8Array(N); this._hf = new Float32Array(N); this._hk = new Int32Array(N); }
+    const g = this._g, from = this._from, done = this._done, hf = this._hf, hk = this._hk;
+    g.fill(Infinity); from.fill(-1); done.fill(0);
+    let hLen = 1; hf[0] = 0; hk[0] = start; g[start] = 0;
+    const hfn = (k) => Math.hypot((k % W) - ti, ((k / W) | 0) - tj);
+    const push = (f, k) => { let i = hLen++; while (i > 0) { const p = (i - 1) >> 1; if (hf[p] <= f) break; hf[i] = hf[p]; hk[i] = hk[p]; i = p; } hf[i] = f; hk[i] = k; };
+    const pop = () => { const top = hk[0], lf = hf[--hLen], lk = hk[hLen]; if (hLen) { let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < hLen && hf[l] < lf) m = l; if (r < hLen && hf[r] < (m === i ? lf : hf[m])) m = r; if (m === i) break; hf[i] = hf[m]; hk[i] = hk[m]; i = m; } hf[i] = lf; hk[i] = lk; } return top; };
     let found = false, steps = 0;
-    while (open.length && steps++ < 40000) {
-      const [, k] = pop(); if (done[k]) continue; done[k] = 1;
+    while (hLen && steps++ < 40000) {
+      const k = pop(); if (done[k]) continue; done[k] = 1;
       if (k === goal) { found = true; break; }
       const i = k % W, j = Math.floor(k / W);
       for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
@@ -99,7 +102,7 @@ export class NavGrid {
         const ni = i + di, nj = j + dj;
         if (!this.ok(ni, nj) || (di && dj && (!this.ok(i + di, j) || !this.ok(i, j + dj)))) continue;
         const nk = nj * W + ni, ng = g[k] + (di && dj ? Math.SQRT2 : 1);
-        if (ng < g[nk]) { g[nk] = ng; from[nk] = k; push([ng + hfn(nk), nk]); }
+        if (ng < g[nk]) { g[nk] = ng; from[nk] = k; push(ng + hfn(nk), nk); }
       }
     }
     if (!found) return null;
@@ -119,10 +122,17 @@ export class NavGrid {
 // ---------------------------------------------------------------- drawing
 export const VERT = /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
 export const FRAG = /* glsl */ `precision highp float;
-  uniform sampler2D tAtlas; uniform vec4 uCell; uniform float uDepth, uTint; varying vec2 vUv;
+  uniform sampler2D tAtlas; uniform vec4 uCell, uCellNext; uniform float uBlend, uDepth, uTint; varying vec2 vUv;
   void main(){
-    vec4 c = texture2D(tAtlas, uCell.xy + vUv * uCell.zw);
-    if (c.a < 0.01) discard;
+    vec4 a = texture2D(tAtlas, uCell.xy + vUv * uCell.zw);
+    vec4 c = a;
+    if (uBlend > 0.001) {
+      vec4 b = texture2D(tAtlas, uCellNext.xy + vUv * uCellNext.zw);
+      float alpha = mix(a.a, b.a, uBlend);
+      if (alpha < 0.01) discard;
+      vec3 rgb = (a.rgb * a.a * (1.0 - uBlend) + b.rgb * b.a * uBlend) / max(alpha, 0.0001);
+      c = vec4(rgb, alpha);
+    } else if (c.a < 0.01) discard;
     gl_FragColor = vec4(c.rgb * uTint, c.a);
     gl_FragDepth = uDepth;
   }`;
@@ -174,22 +184,38 @@ export function createDogs({ scene, camera, renderer, onChange = () => {}, sound
     state.nav = new NavGrid(nav, 0.3);   // a little wider than the body, so they keep off walls and furniture
     const loader = new THREE.TextureLoader();
     // the ball-carrying sheets, fetched once the walking sheets are in (they are only needed on a throw)
+    const uploadTex = (t, done) => {
+      const go = () => { renderer?.initTexture?.(t); done?.(); };
+      if (t.image?.decode) t.image.decode().then(go, go);
+      else go();
+    };
     const loadCarry = () => {
-      for (const d of state.dogs) {
-        const m = meta[d.name]; if (!m || !m.carryFile || d.carryTex) continue;
-        const t = loader.load(DIR + m.carryFile, () => { d.carryTex = t; onChange(); });
+      const list = state.dogs.filter((d) => meta[d.name]?.carryFile && !d.carryTex);
+      let idx = 0;
+      const next = () => {
+        if (idx >= list.length) return;
+        const d = list[idx++], m = meta[d.name];
+        const t = loader.load(DIR + m.carryFile, () => uploadTex(t, () => { d.carryTex = t; onChange(); requestAnimationFrame(next); }));
         t.colorSpace = THREE.NoColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4;
-      }
+      };
+      next();
     };
     let pending = 0;
     for (const [name, m] of Object.entries(meta)) {
       pending++;
-      const tex = loader.load(DIR + m.file, () => { if (--pending === 0) { state.ready = true; onChange(); setTimeout(loadCarry, 3000); } });
+      const tex = loader.load(DIR + m.file, () => uploadTex(tex, () => {
+        if (--pending === 0) {
+          state.ready = true;
+          renderer?.compileAsync?.(group, camera)?.catch(() => {});
+          onChange();
+          setTimeout(loadCarry, 3000);
+        }
+      }));
       tex.colorSpace = THREE.NoColorSpace; tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.anisotropy = 4;
       // walking with the ball in its mouth (mouth open round it): a separate atlas
       // (loaded a few seconds after the walking sheets: until then a fetched ball is drawn in 3D as before)
       const carryTex = null;
-      const mat = new THREE.ShaderMaterial({ uniforms: { tAtlas: { value: tex }, uCell: { value: new THREE.Vector4(0, 0, 1, 1) }, uDepth: { value: 0.5 }, uTint: { value: 1 } },
+      const mat = new THREE.ShaderMaterial({ uniforms: { tAtlas: { value: tex }, uCell: { value: new THREE.Vector4(0, 0, 1, 1) }, uCellNext: { value: new THREE.Vector4(0, 0, 1, 1) }, uBlend: { value: 0 }, uDepth: { value: 0.5 }, uTint: { value: 1 } },
         vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, depthTest: true });
       const mesh = new THREE.Mesh(new THREE.PlaneGeometry(m.size, m.size), mat);
       mesh.visible = false; mesh.userData.dog = name; group.add(mesh);
@@ -221,9 +247,11 @@ export function createDogs({ scene, camera, renderer, onChange = () => {}, sound
     if (!p) return false;
     d.path = p; d.mode = mode; return true;
   }
+  const _frontV = new THREE.Vector3(), _drivenV = new THREE.Vector3();
+  const EMPTY_BUBBLES = [], _bubbles = [];
   function frontSpot(extra = 0) {
     // a spot on the floor straight ahead, just far enough that a dog standing there is fully in view
-    const f = new THREE.Vector3(); camera.getWorldDirection(f);
+    const f = _frontV; camera.getWorldDirection(f);
     const len = Math.hypot(f.x, f.z) || 1;
     const bottom = Math.asin(Math.max(-1, Math.min(1, f.y))) - THREE.MathUtils.degToRad(camera.fov / 2);
     const dist = Math.max(2.2, Math.min(5, (bottom < -0.05 ? EYE_H / Math.tan(-bottom) : 2.2) + 0.5)) + extra;
@@ -284,8 +312,11 @@ export function createDogs({ scene, camera, renderer, onChange = () => {}, sound
     const inWay = state.dogs.some((o) => o !== d && Math.hypot(o.x - d.x, o.y - d.y) < 0.45 && Math.hypot(o.x - tx, o.y - ty) < Math.hypot(d.x - tx, d.y - ty));
     if (inWay && (d.blocked = (d.blocked || 0) + dt) < 0.8) return 0;
     if (!inWay) d.blocked = 0;
-    d.x += Math.cos(want) * step; d.y += Math.sin(want) * step;
-    if (dist - step < 0.03) d.path.shift();
+    const moveAngle = Math.abs(dh) < 1.1 ? d.heading : want;
+    const nx = d.x + Math.cos(moveAngle) * step, ny = d.y + Math.sin(moveAngle) * step;
+    if (state.nav.isFree(nx, ny)) { d.x = nx; d.y = ny; }
+    else { d.x += Math.cos(want) * step; d.y += Math.sin(want) * step; }
+    if (Math.hypot(tx - d.x, ty - d.y) < 0.06 || dist - step < 0.03) d.path.shift();
     return step;
   }
 
@@ -325,7 +356,7 @@ export function createDogs({ scene, camera, renderer, onChange = () => {}, sound
 
   // you walking a dog: stick up = away from you along the view, down = toward you, sideways = across
   function driven(d, dt) {
-    const f = new THREE.Vector3(); camera.getWorldDirection(f);
+    const f = _drivenV; camera.getWorldDirection(f);
     const len = Math.hypot(f.x, f.z) || 1;
     const fx = f.x / len, fy = -f.z / len, rx = fy, ry = -fx;
     const [ax, ay] = state.axes;
@@ -387,16 +418,26 @@ export function createDogs({ scene, camera, renderer, onChange = () => {}, sound
     else d.idle = (d.idle + dt * (reduced ? 0 : 0.9)) % 1;
     const holding = !!(d.carryTex && state.ball && state.ball.mode === 'held' && state.ball.holder === d);
     const row = spriteHeading(d.x - VIEW.x, d.y - VIEW.y, d.heading, m.headings);
-    const dv = 1 / m.rows;
+    const dv = 1 / m.rows, ry = 1 - (row + 1) * dv, u = mesh.material.uniforms;
     if (holding) {
       // the carry walk; standing still with the ball, it holds the first frame
-      const col = walking ? Math.floor(d.phase * m.carryCols) % m.carryCols : 0, du = 1 / m.carryCols;
-      mesh.material.uniforms.tAtlas.value = d.carryTex;
-      mesh.material.uniforms.uCell.value.set(col * du, 1 - (row + 1) * dv, du, dv);
+      const du = 1 / m.carryCols, f = walking ? (d.phase * m.carryCols) % m.carryCols : 0;
+      const c0 = Math.floor(f) % m.carryCols, c1 = walking ? (c0 + 1) % m.carryCols : 0;
+      u.tAtlas.value = d.carryTex;
+      u.uCell.value.set(c0 * du, ry, du, dv); u.uCellNext.value.set(c1 * du, ry, du, dv);
+      u.uBlend.value = reduced || !walking ? 0 : f - Math.floor(f);
     } else {
-      const col = walking ? Math.floor(d.phase * m.walk) % m.walk : m.walk + (Math.floor(d.idle * m.idle) % m.idle), du = 1 / m.cols;
-      mesh.material.uniforms.tAtlas.value = d.tex;
-      mesh.material.uniforms.uCell.value.set(col * du, 1 - (row + 1) * dv, du, dv);
+      const du = 1 / m.cols;
+      u.tAtlas.value = d.tex;
+      if (walking) {
+        const f = (d.phase * m.walk) % m.walk, c0 = Math.floor(f) % m.walk, c1 = (c0 + 1) % m.walk;
+        u.uCell.value.set(c0 * du, ry, du, dv); u.uCellNext.value.set(c1 * du, ry, du, dv);
+        u.uBlend.value = reduced ? 0 : f - Math.floor(f);
+      } else {
+        const f = (d.idle * m.idle) % m.idle, i0 = Math.floor(f) % m.idle, i1 = (i0 + 1) % m.idle;
+        u.uCell.value.set((m.walk + i0) * du, ry, du, dv); u.uCellNext.value.set((m.walk + i1) * du, ry, du, dv);
+        u.uBlend.value = reduced ? 0 : f - Math.floor(f);
+      }
     }
     const gz = state.nav.groundAt(d.x, d.y);
     toThree(d.x, d.y, gz, mesh.position);
@@ -461,6 +502,10 @@ export function createDogs({ scene, camera, renderer, onChange = () => {}, sound
     /** drop the ball if the walked dog is carrying it */
     drop() { const b = state.ball; if (b && b.mode === 'held' && b.holder?.mode === 'driven') { b.mode = 'ground'; b.x = b.px; b.y = b.py; b.bounce = 0.2; b.holder = null; b.dropped = 8; } },
     controlled() { return state.dogs[state.control] || null; },
-    bubbles() { return state.dogs.filter((d) => d.bubble > 0).map((d) => ({ name: d.name, at: d.mesh.position, size: d.m.size, life: d.bubble })); },
+    bubbles() {
+      _bubbles.length = 0;
+      for (const d of state.dogs) if (d.bubble > 0) _bubbles.push({ name: d.name, at: d.mesh.position, size: d.m.size, life: d.bubble });
+      return _bubbles.length ? _bubbles : EMPTY_BUBBLES;
+    },
   };
 }

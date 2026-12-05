@@ -20,9 +20,12 @@ export function createIntro({ view, onDone = () => {}, skip = false }) {
   const hands = $('.vr-hands'), black = $('.vr-black'), lens = $('.vr-lens'), welcome = $('.vr-welcome');
   const ease = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
   const span = (t, a, b) => ease((t - a) / (b - a));
-  let t0 = -1, finished = false, last = performance.now();
+  let t0 = -1, finished = false, last = performance.now(), soundTimer = 0;
   view.style.filter = 'blur(10px) saturate(0.6)';
-  function finish() { if (finished) return; finished = true; sound.nature = 1; done(); }
+  function startAmbienceLoop() {
+    if (!soundTimer) soundTimer = setInterval(() => { if (!document.hidden) sound.update(0.1); }, 100);
+  }
+  function finish() { if (finished) return; finished = true; sound.nature = 1; done(); startAmbienceLoop(); }
   function fade() {
     vr.classList.add('playing'); vr.style.transition = 'opacity .7s'; vr.style.opacity = '0';
     view.style.transition = 'filter .7s'; view.style.filter = '';
@@ -54,7 +57,7 @@ export function createIntro({ view, onDone = () => {}, skip = false }) {
       sound.nature = span(t, 1.8, 4.4);
       if (t > 4.6) finish();
     }
-    requestAnimationFrame(frame);   // keeps the farm ambience going after the intro
+    if (!finished) requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
   vr.classList.add('gated');

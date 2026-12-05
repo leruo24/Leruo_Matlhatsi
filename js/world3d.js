@@ -10,6 +10,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { NavGrid } from './dogs.js';
+import { blend } from './motion.js';
 
 const EYE = 1.62;
 // sun direction and light per time of day (blender/timeofday.py: elevation and azimuth of the lamp)
@@ -21,8 +22,8 @@ const LIGHTS = {
 };
 // the office's pendant and floor lamps (Blender positions), lit from sunset to sunrise
 const LAMPS = [[1.05, 1.62, 2.01], [2.05, 1.62, 2.01], [-1.08, 3.99, 2.16], [-0.2, 3.8, 2.16], [0.68, 3.61, 2.16], [-4.55, -1.75, 1.55]];
-const toThree = (x, y, z) => new THREE.Vector3(x, z, -y);
-const dirFrom = (az, el) => { const a = THREE.MathUtils.degToRad(az), e = THREE.MathUtils.degToRad(el); return toThree(Math.sin(a) * Math.cos(e), Math.cos(a) * Math.cos(e), Math.sin(e)); };
+const toThree = (x, y, z, out = new THREE.Vector3()) => out.set(x, z, -y);
+const dirFrom = (az, el, out = new THREE.Vector3()) => { const a = THREE.MathUtils.degToRad(az), e = THREE.MathUtils.degToRad(el); return toThree(Math.sin(a) * Math.cos(e), Math.cos(a) * Math.cos(e), Math.sin(e), out); };
 
 export function createWorld3D({ renderer, onChange = () => {} }) {
   const scene = new THREE.Scene();
@@ -46,7 +47,19 @@ export function createWorld3D({ renderer, onChange = () => {} }) {
   const roofs = [];     // the office and garage roofs, lifted off in the superhero view so you can see inside
   const devices = [];   // the live screens (monitor, laptop, tablet), shared with the 360 view   // emissive materials (lamp shades, lit windows, city lights) scaled with the time of day
   const pmrem = new THREE.PMREMGenerator(renderer);
-  let envRT = null, nav = null;
+  const envCache = new Map();
+  let nav = null, lowQuality = false, shadowType = THREE.PCFSoftShadowMap;
+  const baseShadowSize = matchMedia('(pointer: coarse)').matches ? 1024 : 2048;
+  function setQuality(low) {
+    if (low === lowQuality) return;
+    lowQuality = low;
+    const sz = low ? 1024 : baseShadowSize;
+    if (sun.shadow.mapSize.x !== sz) {
+      sun.shadow.mapSize.setScalar(sz);
+      sun.shadow.map?.dispose(); sun.shadow.map = null;
+    }
+    shadowType = low ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+  }
 
   function setTime(t) {
     state.time = LIGHTS[t] ? t : 'day';
@@ -59,9 +72,13 @@ export function createWorld3D({ renderer, onChange = () => {} }) {
     hemi.color.set(L.hemi[0]); hemi.groundColor.set(L.hemi[1]); hemi.intensity = L.hemi[2];
     lamps.forEach((l) => { l.intensity = 6 * L.inside; });
     glows.forEach((g) => { g.m.emissiveIntensity = g.base * (g.kind === 'lamp' ? Math.max(L.inside, 0.05) : g.kind === 'city' ? L.glow * 0.8 : L.glow); });
-    // image-based light from the sky, so metal and glass pick up the right colours
-    const skyOnly = new THREE.Scene(); const s2 = new Sky(); s2.scale.setScalar(1000); s2.material.uniforms = THREE.UniformsUtils.clone(u); skyOnly.add(s2);
-    envRT?.dispose(); envRT = pmrem.fromScene(skyOnly, 0, 0.1, 2000);
+    // image-based light from the sky, so metal and glass pick up the right colours (cached per time of day)
+    let envRT = envCache.get(state.time);
+    if (!envRT) {
+      const skyOnly = new THREE.Scene(); const s2 = new Sky(); s2.scale.setScalar(1000); s2.material.uniforms = THREE.UniformsUtils.clone(u); skyOnly.add(s2);
+      envRT = pmrem.fromScene(skyOnly, 0, 0.1, 2000);
+      envCache.set(state.time, envRT);
+    }
     scene.environment = envRT.texture; scene.environmentIntensity = state.time === 'night' ? 0.25 : 0.6;
     onChange();
   }
@@ -99,12 +116,21 @@ export function createWorld3D({ renderer, onChange = () => {} }) {
     state.loading = Promise.all([
       new Promise((res, rej) => loader.load('assets/world/farm.glb', res, (e) => { if (e.total) onProgress(e.loaded / e.total); }, rej)),
       fetch('assets/workshop-3d/nav.json').then((r) => r.json()),
-    ]).then(([gltf, navJson]) => {
+    ]).then(async ([gltf, navJson]) => {
       nav = new NavGrid(navJson, 0.25);
       prepMaterials(gltf.scene);
       scene.add(gltf.scene);
       state.loaded = true;
       setTime(state.time);
+      const uploaded = new Set();
+      gltf.scene.traverse((o) => {
+        if (!o.isMesh) return;
+        const mats = Array.isArray(o.material) ? o.material : [o.material];
+        for (const m of mats) for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap']) {
+          if (m[k] && !uploaded.has(m[k])) { uploaded.add(m[k]); renderer.initTexture?.(m[k]); }
+        }
+      });
+      await renderer.compileAsync?.(scene, camera)?.catch(() => {});
       return true;
     });
     return state.loading;
@@ -151,6 +177,7 @@ export function createWorld3D({ renderer, onChange = () => {} }) {
         vertexShader: SCREEN_VERT, fragmentShader: SCREEN_FRAG, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 }));
       mesh.userData.device = src.userData.device; scene.add(mesh); devices.push(mesh);
     }
+    renderer.compileAsync?.(scene, camera)?.catch(() => {});
   }
   const ray = new THREE.Raycaster(); ray.far = 3.2;
   /** the device under a screen point (normalised -1..1), if it's within reach */
@@ -185,7 +212,7 @@ export function createWorld3D({ renderer, onChange = () => {} }) {
   }
 
   /* ---- per frame ---- */
-  const fwd = new THREE.Vector3(), right = new THREE.Vector3(), want = new THREE.Vector3();
+  const want = new THREE.Vector3(), _camPos = new THREE.Vector3(), _sunDir = new THREE.Vector3();
   function update(dt) {
     if (!state.mode || !state.loaded) return false;
     const km = input.keyMove || [0, 0];
@@ -206,9 +233,9 @@ export function createWorld3D({ renderer, onChange = () => {} }) {
       state.pos.z += (g - state.pos.z) * (1 - Math.exp(-12 * dt));
       moving = state.vel.lengthSq() > 0.01;
       const bob = moving ? Math.sin(performance.now() / 1000 * (input.run ? 11 : 7.5)) * (input.run ? 0.035 : 0.02) : 0;
-      camera.position.copy(toThree(state.pos.x, state.pos.y, state.pos.z + EYE + bob));
-      state.fov += ((input.run && moving ? 76 : 70) - state.fov) * (1 - Math.exp(-6 * dt));
-      sun.position.copy(camera.position).addScaledVector(dirFrom(LIGHTS[state.time].az, LIGHTS[state.time].el), 300);
+      camera.position.copy(toThree(state.pos.x, state.pos.y, state.pos.z + EYE + bob, _camPos));
+      state.fov += ((input.run && moving ? 76 : 70) - state.fov) * blend(6, dt);
+      sun.position.copy(camera.position).addScaledVector(dirFrom(LIGHTS[state.time].az, LIGHTS[state.time].el, _sunDir), 300);
     } else {
       // superhero flight: move where you look; speed builds up, and the view widens with it
       const speed = input.run ? 60 : 22;
@@ -219,27 +246,28 @@ export function createWorld3D({ renderer, onChange = () => {} }) {
       state.pos.x = THREE.MathUtils.clamp(state.pos.x, -700, 700); state.pos.y = THREE.MathUtils.clamp(state.pos.y, -700, 700);
       state.pos.z = THREE.MathUtils.clamp(state.pos.z, 2, 260);
       moving = state.vel.lengthSq() > 0.05;
-      camera.position.copy(toThree(state.pos.x, state.pos.y, state.pos.z));
+      camera.position.copy(toThree(state.pos.x, state.pos.y, state.pos.z, _camPos));
       const v = state.vel.length();
-      state.fov += (70 + Math.min(22, v * 0.35) - state.fov) * (1 - Math.exp(-4 * dt));
-      sun.position.copy(camera.position).addScaledVector(dirFrom(LIGHTS[state.time].az, LIGHTS[state.time].el), 500);
+      state.fov += (70 + Math.min(22, v * 0.35) - state.fov) * blend(4, dt);
+      sun.position.copy(camera.position).addScaledVector(dirFrom(LIGHTS[state.time].az, LIGHTS[state.time].el, _sunDir), 500);
     }
     sun.target.position.copy(camera.position); sun.target.updateMatrixWorld();
     const roll = state.mode === 'fly' ? THREE.MathUtils.clamp(-mx * 0.12, -0.12, 0.12) : 0;
-    camera.rotation.set(state.pitch, state.yaw, 0); camera.rotation.z += (roll - camera.rotation.z) * 0.1;
+    camera.rotation.set(state.pitch, state.yaw, 0); camera.rotation.z += (roll - camera.rotation.z) * blend(6, dt);
     camera.fov = state.fov; camera.updateProjectionMatrix();
     return moving;
   }
 
   function render() {
-    const tm = renderer.toneMapping, ex = renderer.toneMappingExposure, sh = renderer.shadowMap.enabled;
+    const tm = renderer.toneMapping, ex = renderer.toneMappingExposure, sh = renderer.shadowMap.enabled, st = renderer.shadowMap.type;
     renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = LIGHTS[state.time].exposure;
-    renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.enabled = true;
+    if (st !== shadowType) renderer.shadowMap.type = shadowType;
     renderer.render(scene, camera);
     renderer.toneMapping = tm; renderer.toneMappingExposure = ex; renderer.shadowMap.enabled = sh;
   }
   function resize(w, h) { camera.aspect = w / h; camera.updateProjectionMatrix(); }
 
-  return { state, input, load, enter, exit, setTime, update, render, resize, key, look, camera, scene, addScreens, pick,
+  return { state, input, load, enter, exit, setTime, setQuality, update, render, resize, key, look, camera, scene, addScreens, pick,
     get active() { return !!state.mode && state.loaded; } };
 }

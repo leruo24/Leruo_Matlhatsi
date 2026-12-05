@@ -12,7 +12,7 @@ export const COOP = Object.freeze({ x: -3.5, y: -11.0, r: 3.6 });
 const FLOCK = [[-1.5, -9.4, 'chicken-brown'], [-2.0, -13.2, 'chicken-white'], [-5.6, -9.6, 'chicken-brown'],
   [-1.0, -11.6, 'chicken-black'], [-5.8, -12.8, 'chicken-white'], [-3.4, -8.5, 'chicken-brown']];
 
-export function createChickens({ scene, camera, onChange = () => {} }) {
+export function createChickens({ scene, camera, renderer = null, onChange = () => {} }) {
   const group = new THREE.Group(); scene.add(group);
   const state = { ready: false, hens: [], nav: null, tint: new THREE.Color(1, 1, 1) };
   const rand = (a, b) => a + Math.random() * (b - a);
@@ -22,12 +22,16 @@ export function createChickens({ scene, camera, onChange = () => {} }) {
     let pending = 0;
     for (const [name, m] of Object.entries(meta)) {
       pending++;
-      tex[name] = loader.load(DIR + m.file, () => { if (--pending === 0) { state.ready = true; onChange(); } });
-      tex[name].colorSpace = THREE.NoColorSpace;
+      const t = loader.load(DIR + m.file, () => {
+        const fin = () => { renderer?.initTexture?.(t); if (--pending === 0) { state.ready = true; renderer?.compileAsync?.(group, camera)?.catch(() => {}); onChange(); } };
+        if (t.image?.decode) t.image.decode().then(fin, fin); else fin();
+      });
+      t.colorSpace = THREE.NoColorSpace;
+      tex[name] = t;
     }
     for (const [x, y, coat] of FLOCK) {
       const m = meta[coat]; if (!m) continue;
-      const mat = new THREE.ShaderMaterial({ uniforms: { tAtlas: { value: tex[coat] }, uCell: { value: new THREE.Vector4(0, 0, 1, 1) }, uDepth: { value: 0.5 }, uTint: { value: 0.95 } },
+      const mat = new THREE.ShaderMaterial({ uniforms: { tAtlas: { value: tex[coat] }, uCell: { value: new THREE.Vector4(0, 0, 1, 1) }, uCellNext: { value: new THREE.Vector4(0, 0, 1, 1) }, uBlend: { value: 0 }, uDepth: { value: 0.5 }, uTint: { value: 0.95 } },
         vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false });
       const mesh = new THREE.Mesh(new THREE.PlaneGeometry(m.size, m.size), mat); mesh.visible = false; group.add(mesh);
       state.hens.push({ m, mesh, x, y, heading: rand(0, Math.PI * 2), phase: Math.random(), idle: Math.random(), mode: 'peck', timer: rand(1, 6), tx: x, ty: y, moved: 0 });
@@ -53,19 +57,26 @@ export function createChickens({ scene, camera, onChange = () => {} }) {
     const dx = h.tx - h.x, dy = h.ty - h.y, dist = Math.hypot(dx, dy);
     const want = Math.atan2(dy, dx), dh = Math.atan2(Math.sin(want - h.heading), Math.cos(want - h.heading));
     h.heading += Math.sign(dh) * Math.min(Math.abs(dh), 5 * dt);
-    if (Math.abs(dh) > 0.5) return 0.0001;
-    const step = Math.min(dist, h.m.speed * dt);
+    const step = Math.min(dist, h.m.speed * dt * Math.max(0.2, Math.cos(dh)));
     h.x += Math.cos(h.heading) * step; h.y += Math.sin(h.heading) * step;
     if (dist - step < 0.03) { h.mode = 'peck'; h.timer = rand(2, 9); }
     return step;
   }
   function draw(h, dt, reduced) {
-    const { m, mesh } = h;
-    if (h.moved > 0.001) h.phase = (h.phase + h.moved / (m.stride / 0.65)) % 1;
+    const { m, mesh } = h, walking = h.moved > 0.0005;
+    if (walking) h.phase = (h.phase + h.moved / (m.stride / 0.65)) % 1;
     else h.idle = (h.idle + dt * (reduced ? 0 : 0.5)) % 1;
-    const col = h.moved > 0.001 ? Math.floor(h.phase * m.walk) % m.walk : m.walk + (Math.floor(h.idle * m.idle) % m.idle);
     const row = spriteHeading(h.x - VIEW.x, h.y - VIEW.y, h.heading, m.headings);
-    mesh.material.uniforms.uCell.value.set(col / m.cols, 1 - (row + 1) / m.rows, 1 / m.cols, 1 / m.rows);
+    const du = 1 / m.cols, dv = 1 / m.rows, ry = 1 - (row + 1) * dv, u = mesh.material.uniforms;
+    if (walking) {
+      const f = (h.phase * m.walk) % m.walk, c0 = Math.floor(f) % m.walk, c1 = (c0 + 1) % m.walk;
+      u.uCell.value.set(c0 * du, ry, du, dv); u.uCellNext.value.set(c1 * du, ry, du, dv);
+      u.uBlend.value = reduced ? 0 : f - Math.floor(f);
+    } else {
+      const f = (h.idle * m.idle) % m.idle, i0 = Math.floor(f) % m.idle, i1 = (i0 + 1) % m.idle;
+      u.uCell.value.set((m.walk + i0) * du, ry, du, dv); u.uCellNext.value.set((m.walk + i1) * du, ry, du, dv);
+      u.uBlend.value = reduced ? 0 : f - Math.floor(f);
+    }
     const gz = state.nav.groundAt(h.x, h.y);
     toThree(h.x, h.y, gz, mesh.position); mesh.lookAt(VIEW.target); mesh.translateY((m.groundY - 0.5) * m.size);
     const ox = h.x - VIEW.x, oy = h.y - VIEW.y, len = Math.hypot(ox, oy) || 1;

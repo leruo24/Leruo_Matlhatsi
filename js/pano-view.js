@@ -61,9 +61,9 @@ export function decodeDepth(r, g) { const t = (r * 256 + g) / 65535; return t >=
 
 /** Drone flight coordinates -> direction. x, y are the remote's units (photo pixels at the centre of
  * the view): 1000 units = 1 radian of azimuth / elevation, so the drone can circle the whole sky. */
-export function droneDir(x, y) {
+export function droneDir(x, y, out = new THREE.Vector3()) {
   const az = (x - PHOTO.CX) / PHOTO.F, el = (PHOTO.YH - y) / PHOTO.F;
-  return new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el));
+  return out.set(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el));
 }
 // where the autopilot wanders: the sky in front of the workshop
 export const AUTOPILOT_ZONE = Object.freeze({ left: 330, right: 1480, top: 120, bottom: 260 });
@@ -87,11 +87,11 @@ export function homeView(aspect) {
 
 const SKY_VERT = /* glsl */ `varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position.z = gl_Position.w; }`;
 const SKY_FRAG = /* glsl */ `precision highp float;
-  uniform sampler2D tLow, t0, t1, t2, t3, tDepth; uniform float uTiles, uDepthOn, uDepthTop; uniform vec2 uTileSize; uniform mat4 uProj, uView; varying vec3 vDir;
+  uniform sampler2D tLow, t0, t1, t2, t3, tDepth; uniform float uTiles, uDepthOn, uDepthTop, uFilter; uniform vec2 uTileSize; uniform mat4 uProj, uView; varying vec3 vDir;
   const float PI = 3.141592653589793;
-  // Catmull-Rom (bicubic) sampling in 9 taps: noticeably crisper than plain bilinear when the
-  // panorama is magnified, which it nearly always is on a laptop or phone screen
+  // Catmull-Rom (bicubic) sampling in 9 taps on strong GPUs; falls back to 1-tap hardware bilinear when uFilter < 0.5
   vec3 crisp(sampler2D t, vec2 uv, vec2 size){
+    if (uFilter < 0.5) return texture2D(t, uv).rgb;
     vec2 p = uv * size - 0.5, i = floor(p), f = p - i;
     if (p.x < 1.5 || p.x > size.x - 2.5) return texture2D(t, uv).rgb;   // near a tile edge: plain sampling
     vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
@@ -132,7 +132,7 @@ export function createPanoView({ scene, loader, renderer, camera, onChange = () 
   const prep = (t) => { t.colorSpace = THREE.NoColorSpace; t.minFilter = THREE.LinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = 1; return t; };
   const blank = new THREE.DataTexture(new Uint8Array([24, 30, 24, 255]), 1, 1); blank.needsUpdate = true;
   const uniforms = { tLow: { value: blank }, t0: { value: blank }, t1: { value: blank }, t2: { value: blank }, t3: { value: blank }, uTiles: { value: 1 }, uTileSize: { value: new THREE.Vector2(2048, 4096) },
-    tDepth: { value: blank }, uDepthOn: { value: 0 }, uDepthTop: { value: DEPTH.top }, uProj: { value: camera.projectionMatrix }, uView: { value: camera.matrixWorldInverse } };
+    tDepth: { value: blank }, uDepthOn: { value: 0 }, uDepthTop: { value: DEPTH.top }, uFilter: { value: 1 }, uProj: { value: camera.projectionMatrix }, uView: { value: camera.matrixWorldInverse } };
   const sky = new THREE.Mesh(new THREE.SphereGeometry(50, 96, 48), new THREE.ShaderMaterial({ uniforms, vertexShader: SKY_VERT, fragmentShader: SKY_FRAG, side: THREE.BackSide, depthWrite: true }));   // writes the depth map's depth (see SKY_FRAG)
   sky.renderOrder = -1; sky.frustumCulled = false; scene.add(sky);
 
@@ -145,19 +145,51 @@ export function createPanoView({ scene, loader, renderer, camera, onChange = () 
   // callbacks for when the sharp tiles are on screen (the page holds back less urgent downloads until then)
   const sharp = []; let isSharp = false;
   const whenSharp = (cb) => { if (isSharp) cb(); else sharp.push(cb); };
+  function uploadStaggered(list, id, done) {
+    let idx = 0;
+    function next() {
+      if (id !== loadId) return;
+      if (idx >= list.length) { done(); return; }
+      const tex = list[idx++];
+      const img = tex.image;
+      const upload = () => {
+        if (id !== loadId) return;
+        renderer.initTexture?.(tex);
+        requestAnimationFrame(next);
+      };
+      if (img && img.decode) img.decode().then(upload, upload);
+      else upload();
+    }
+    requestAnimationFrame(next);
+  }
   function loadSet() {
     const id = ++loadId;
     const L = id === 1 ? loader : new THREE.TextureLoader();   // only the first load counts toward 'Ready'
-    const low = L.load(dir() + PANO.low, () => { if (id === loadId) { uniforms.tLow.value = prep(low); uniforms.uTiles.value = 1; onChange(); } });
-    let loaded = 0;
-    const tiles = set.map((name) => new THREE.TextureLoader().load(dir() + name, () => {
+    const low = L.load(dir() + PANO.low, () => {
       if (id !== loadId) return;
-      if (++loaded === set.length) { tiles.forEach((t, j) => { uniforms['t' + j].value = prep(t); }); uniforms.uTileSize.value.set(tiles[0].image.width, tiles[0].image.height); uniforms.uTiles.value = set.length; onChange(); if (!isSharp) { isSharp = true; sharp.splice(0).forEach((cb) => cb()); } }
+      prep(low); renderer.initTexture?.(low);
+      uniforms.tLow.value = low; uniforms.uTiles.value = 1; onChange();
+    });
+    let loaded = 0;
+    const tiles = set.map((name) => new THREE.TextureLoader().load(dir() + name, (t) => {
+      if (id !== loadId) return;
+      prep(t);
+      if (++loaded === set.length) {
+        uploadStaggered(tiles, id, () => {
+          tiles.forEach((tex, j) => { uniforms['t' + j].value = tex; });
+          uniforms.uTileSize.value.set(tiles[0].image.width, tiles[0].image.height);
+          uniforms.uTiles.value = set.length;
+          onChange();
+          if (!isSharp) { isSharp = true; sharp.splice(0).forEach((cb) => cb()); }
+        });
+      }
     }));
   }
   loadSet();
   // the distance map (nearest filtering: never blend a near edge with the far background)
-  const depthTex = new THREE.TextureLoader().load(PANO_DIR + DEPTH.file, () => { uniforms.tDepth.value = depthTex; uniforms.uDepthOn.value = 1; onChange(); });
+  const depthTex = new THREE.TextureLoader().load(PANO_DIR + DEPTH.file, () => {
+    renderer.initTexture?.(depthTex); uniforms.tDepth.value = depthTex; uniforms.uDepthOn.value = 1; onChange();
+  });
   depthTex.colorSpace = THREE.NoColorSpace; depthTex.minFilter = depthTex.magFilter = THREE.NearestFilter; depthTex.generateMipmaps = false;
   const quality = () => (uniforms.uTiles.value > 1 ? (set === PANO.high ? '8K' : '4K') : 'preview');
 
@@ -228,6 +260,7 @@ export function createPanoView({ scene, loader, renderer, camera, onChange = () 
   applyLight();
   const flight = { x: 1035, y: 173, tx: 1035, ty: 173, vx: 0, vy: 0, tilt: 0, next: 0, manual: false, angle: 0, rotation: 0 };
   const sx = { x: 1035, v: 0 }, sy = { x: 173, v: 0 };
+  const _droneDir = new THREE.Vector3();
   const rand = (a, b) => a + Math.random() * (b - a);
   function updateDrone(dt, t, reduced) {
     const d = flight;
@@ -241,7 +274,7 @@ export function createPanoView({ scene, loader, renderer, camera, onChange = () 
       d.tilt += (-d.vx * 0.004 - d.tilt) * blend(3, dt);
       d.rotation += (d.angle - d.rotation) * blend(5, dt);
     }
-    const dir = droneDir(d.x, d.y + (reduced ? 0 : Math.sin(t * 1.9) * 1.2));
+    const dir = droneDir(d.x, d.y + (reduced ? 0 : Math.sin(t * 1.9) * 1.2), _droneDir);
     drone.position.copy(dir).multiplyScalar(DRONE_D);
     drone.lookAt(0, 0, 0);
     drone.rotateZ(d.rotation + d.tilt);
@@ -252,9 +285,15 @@ export function createPanoView({ scene, loader, renderer, camera, onChange = () 
   }
   updateDrone(0, 0, true);
 
+  renderer.compileAsync?.(scene, camera)?.catch(() => {});
   let clock = 0;
+  const updateScreens = () => {
+    const m = new Date().getMinutes();
+    if (m !== lastMinute && screens.length) { lastMinute = m; drawScreens(); }
+  };
   return {
-    sky, drone, birds, devices, focus, flight, quality, screensReady, whenSharp,
+    sky, drone, birds, devices, focus, flight, quality, screensReady, whenSharp, updateScreens,
+    setQuality(low) { uniforms.uFilter.value = low ? 0 : 1; },
     get time() { return time; },
     /** switch to another lighting set (sunrise, day, sunset, night) */
     setTime(t) { if (!TIMES.includes(t) || t === time) return; time = t; applyLight(); loadSet(); onChange(); },
@@ -264,8 +303,7 @@ export function createPanoView({ scene, loader, renderer, camera, onChange = () 
       clock += dt;
       updateDrone(dt, clock, reduced);
       birds.update(dt, clock, reduced);
-      const m = new Date().getMinutes();
-      if (m !== lastMinute && screens.length) { lastMinute = m; drawScreens(); }
+      updateScreens();
     },
     pilot: {
       set(x, y, angleDeg) { const f = constrainWide(x, y, angleDeg * Math.PI / 180); Object.assign(flight, { manual: true, tx: f.x, ty: f.y, angle: f.angle }); },
@@ -328,14 +366,17 @@ function createBirds(n = 9) {
       fwd.set(Math.cos(a), 0, Math.sin(a)); side.crossVectors(up, fwd).normalize();
       for (const b of birds) {
         const flap = reduced ? 0.2 : Math.sin(t * b.rate + b.phase) * (0.5 + 0.5 * (Math.sin(t * 0.6 + b.phase) > -0.3 ? 1 : 0.1));
-        const p = centre.clone().addScaledVector(side, b.off[0] + Math.sin(t * 0.3 + b.phase)).addScaledVector(fwd, b.off[2]);
-        p.y += b.off[1] + 0.4 * Math.sin(t * 0.5 + b.phase);
-        const s = b.size, tip = flap * s * 0.8;
-        const v = (o, ds, dy, df) => [p.x + side.x * ds + fwd.x * df, p.y + dy, p.z + side.z * ds + fwd.z * df];
-        const pos = b.geo.attributes.position.array;
-        // left wing, right wing: shoulder front, shoulder back, tip
-        pos.set([...v(0, 0, 0, 0.1 * s), ...v(0, 0, 0, -0.12 * s), ...v(0, -s, tip, -0.05 * s),
-          ...v(0, 0, 0, 0.1 * s), ...v(0, 0, 0, -0.12 * s), ...v(0, s, tip, -0.05 * s)]);
+        const sxOff = b.off[0] + Math.sin(t * 0.3 + b.phase), fzOff = b.off[2];
+        const px = centre.x + side.x * sxOff + fwd.x * fzOff;
+        const py = centre.y + b.off[1] + 0.4 * Math.sin(t * 0.5 + b.phase);
+        const pz = centre.z + side.z * sxOff + fwd.z * fzOff;
+        const s = b.size, tip = flap * s * 0.8, pos = b.geo.attributes.position.array;
+        const f1x = px + fwd.x * 0.1 * s, f1z = pz + fwd.z * 0.1 * s;
+        const f2x = px - fwd.x * 0.12 * s, f2z = pz - fwd.z * 0.12 * s;
+        const lx = px - side.x * s - fwd.x * 0.05 * s, lz = pz - side.z * s - fwd.z * 0.05 * s;
+        const rx = px + side.x * s - fwd.x * 0.05 * s, rz = pz + side.z * s - fwd.z * 0.05 * s;
+        pos[0] = f1x; pos[1] = py; pos[2] = f1z; pos[3] = f2x; pos[4] = py; pos[5] = f2z; pos[6] = lx; pos[7] = py + tip; pos[8] = lz;
+        pos[9] = f1x; pos[10] = py; pos[11] = f1z; pos[12] = f2x; pos[13] = py; pos[14] = f2z; pos[15] = rx; pos[16] = py + tip; pos[17] = rz;
         b.geo.attributes.position.needsUpdate = true;
       }
     },

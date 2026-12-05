@@ -83,7 +83,8 @@ function droneInView() {
   return frustum.containsPoint(pano.drone.position);
 }
 
-function lookRotation(y, p) { return new THREE.Quaternion().setFromEuler(new THREE.Euler(home.pitch + p, home.yaw + y, 0, 'YXZ')); }
+const _lookE = new THREE.Euler(0, 0, 0, 'YXZ'), _lookQ = new THREE.Quaternion();
+function lookRotation(y, p) { return _lookQ.setFromEuler(_lookE.set(home.pitch + p, home.yaw + y, 0)); }
 
 function draw(dt, elapsed) {
   if (reduced.matches) { yaw.x = yawTarget; yaw.v = 0; pitch.x = pitchTarget; pitch.v = 0; }
@@ -91,12 +92,14 @@ function draw(dt, elapsed) {
   if (renderer) {
     const next = budget.sample(elapsed);
     if (Math.abs(next - ratio) > .001) { ratio = next; renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, innerHeight); }
+    pano?.setQuality?.(budget.lowGpu);
+    world?.setQuality?.(budget.lowGpu);
     if (world?.active) {
       renderer.info.reset(); world.update(dt);
       // the animals and screens follow you: watched from the walk/fly camera, not the 360 camera
       VIEW.x = world.state.pos.x; VIEW.y = world.state.pos.y; VIEW.target.copy(world.camera.position); VIEW.lift = EYE_H;
       const live = animating() ? dt : 0;
-      pano?.update(live, reduced.matches);
+      pano?.updateScreens?.();
       wAnimals?.dogs.update(live, reduced.matches, true); wAnimals?.cows.update(live, reduced.matches, true); wAnimals?.chickens.update(live, reduced.matches, true);
       worldNearby(); world.render(); reportPerf(elapsed); return true;
     }
@@ -152,20 +155,22 @@ function followDog() {
 }
 
 // "Woof!" over a dog that barks
-const bubbles = new Map(), _b = new THREE.Vector3();
+const bubbles = new Map(), _b = new THREE.Vector3(), _liveBubbles = new Set();
 function drawBubbles() {
-  const live = new Set();
-  for (const b of dogs.bubbles()) {
-    live.add(b.name);
+  const list = dogs.bubbles();
+  if (!list.length && !bubbles.size) return;
+  _liveBubbles.clear();
+  for (const b of list) {
+    _liveBubbles.add(b.name);
     let el = bubbles.get(b.name);
     if (!el) { el = Object.assign(document.createElement('div'), { className: 'woof', textContent: 'Woof!' }); el.setAttribute('aria-hidden', 'true'); document.body.append(el); bubbles.set(b.name, el); }
-    _b.copy(b.at).add(new THREE.Vector3(0, b.size * 0.42, 0)).project(camera);
+    _b.copy(b.at); _b.y += b.size * 0.42; _b.project(camera);
     const vis = _b.z < 1 && Math.abs(_b.x) < 1.1 && Math.abs(_b.y) < 1.1;
     el.style.display = vis ? '' : 'none';
     el.style.transform = `translate(${(_b.x + 1) / 2 * innerWidth}px, ${(1 - _b.y) / 2 * innerHeight}px) translate(-50%, -100%)`;
     el.style.opacity = String(Math.min(1, b.life * 2));
   }
-  for (const [name, el] of bubbles) if (!live.has(name)) { el.remove(); bubbles.delete(name); }
+  for (const [name, el] of bubbles) if (!_liveBubbles.has(name)) { el.remove(); bubbles.delete(name); }
 }
 
 const turn = (v) => { if (transition || zoom) return; yawTarget = limitYaw(v); wake(); };
@@ -228,8 +233,8 @@ try {
   // so the panorama and the dogs get the bandwidth first
   const farAnimals = () => {
     if (cows) return;
-    cows = createCows({ scene, camera, onChange: wake });
-    chickens = createChickens({ scene, camera, onChange: wake });
+    cows = createCows({ scene, camera, renderer, onChange: wake });
+    chickens = createChickens({ scene, camera, renderer, onChange: wake });
     const t = currentTime(); cows.setLight(LIGHT[t].sprite); chickens.setLight(LIGHT[t].sprite);
   };
   pano.whenSharp(farAnimals); setTimeout(farAnimals, 6000);
@@ -259,7 +264,8 @@ canvas.addEventListener('pointermove', (e) => {
   if (bench) canvas.style.cursor = 'pointer';
   canvas.title = hit?.startsWith('dog:') ? 'Call or walk this dog' : hit === 'tablet' ? 'Open the tablet' : hit === 'laptop' ? 'Open the laptop' : hit ? 'Use the computer' : bench ? 'The ESP32 bench' : '';
 });
-function rayAt(e) { const ray = new THREE.Raycaster(); ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), camera); return ray; }
+const _ray = new THREE.Raycaster(), _ptr = new THREE.Vector2(), _cardV = new THREE.Vector3();
+function rayAt(e) { _ptr.set(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2); _ray.setFromCamera(_ptr, camera); return _ray; }
 function hitDevice(e) {
   const ray = rayAt(e);
   const dog = dogs?.ready ? dogs.pick(ray) : -1;
@@ -285,10 +291,9 @@ canvas.addEventListener('pointerup', (e) => {
   else if (onBench(e)) openBenchCard();
 });
 // the ESP32 bench: select it for a note on what's being built there
-const BENCH = new THREE.Vector3(1.25, 0.95 - 1.6, -1.62);   // Blender (1.25, 1.62, 0.95), relative to the eye
+const BENCH_DIR = new THREE.Vector3(1.25, 0.95 - 1.6, -1.62).normalize();   // Blender (1.25, 1.62, 0.95), relative to the eye
 function onBench(e) {
-  const d = rayAt(e).ray.direction;
-  return d.angleTo(BENCH.clone().normalize()) < 0.17;
+  return rayAt(e).ray.direction.angleTo(BENCH_DIR) < 0.17;
 }
 function openBenchCard() {
   const c = $('#bench-card'); c.hidden = false; $('#bench-close').focus({ preventScroll: true });
@@ -399,7 +404,8 @@ function closeDogCard() { dogCard.hidden = true; cardDog = -1; }
 function placeDogCard() {
   if (dogCard.hidden || cardDog < 0) return;
   const d = dogs.state.dogs[cardDog]; if (!d) return;
-  const v = d.mesh.position.clone().add(new THREE.Vector3(0, d.m.size * 0.45, 0)).project(camera);
+  _cardV.copy(d.mesh.position); _cardV.y += d.m.size * 0.45; _cardV.project(camera);
+  const v = _cardV;
   const x = Math.min(innerWidth - 140, Math.max(140, (v.x + 1) / 2 * innerWidth)), y = Math.max(90, (1 - v.y) / 2 * innerHeight);
   dogCard.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`;
 }
@@ -513,7 +519,7 @@ async function setView(mode) {
       // the dogs, cows and hens get their own copies in the 3D farm (same sprite sheets, already cached)
       const g = new THREE.Group(); g.position.y = EYE_H; world.scene.add(g);
       const t = currentTime();
-      wAnimals = { dogs: createDogs({ scene: g, camera: world.camera, renderer, onChange: wake, sound, time: t }), cows: createCows({ scene: g, camera: world.camera, onChange: wake }), chickens: createChickens({ scene: g, camera: world.camera, onChange: wake }) };
+      wAnimals = { dogs: createDogs({ scene: g, camera: world.camera, renderer, onChange: wake, sound, time: t }), cows: createCows({ scene: g, camera: world.camera, renderer, onChange: wake }), chickens: createChickens({ scene: g, camera: world.camera, renderer, onChange: wake }) };
       wAnimals.cows.setLight(LIGHT[t].sprite); wAnimals.chickens.setLight(LIGHT[t].sprite);
     } catch (err) {
       console.warn('3D farm failed to load', err); wLoad.hidden = true; say('The 3D farm could not load. Staying in the 360 view.'); setView('hd'); return;
