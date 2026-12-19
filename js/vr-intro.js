@@ -2,11 +2,12 @@ import { OfficeMotion } from './office.js';
 import { Sound } from './sound.js';
 
 /**
- * The intro from the main experience, in front of the 3D workshop: a click to enter (so sound is
- * allowed), the busy black-and-white office photo with a VR headset on the desk, "Put on headset",
- * the view leaning in as the hands lift it, dark as the padding closes, then the workshop comes
- * into focus inside the lenses and the headset's edge falls away. Skip or Esc crossfades.
- * Reduced motion skips the animation; ?nointro skips the whole intro.
+ * The intro from the main experience, in front of the 3D workshop: the busy black-and-white office
+ * with a VR headset on the desk and one button, "Put on the headset". That click also allows sound,
+ * so there is no separate "click to enter" step. The view leans in as the hands lift the headset,
+ * goes dark as the padding closes, then the workshop comes into focus inside the lenses and the
+ * headset's edge falls away. Skip intro or Esc crossfades. Reduced motion crossfades instead of
+ * moving; ?nointro skips the whole intro.
  */
 export function createIntro({ view, onDone = () => {}, skip = false }) {
   const vr = document.querySelector('#vr');
@@ -60,16 +61,12 @@ export function createIntro({ view, onDone = () => {}, skip = false }) {
     if (!finished) requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
-  vr.classList.add('gated');
-  $('#vr-enter').onclick = (e) => {
-    e.stopPropagation(); sound.start(); sound.nature = 0;
-    $('.vr-gate').classList.add('out'); vr.classList.remove('gated');
-    setTimeout(() => $('#vr-go').focus(), 900);
-  };
-  $('#vr-go').onclick = (e) => { e.stopPropagation(); headset(); };
+  const go = $('#vr-go');
+  go.onclick = (e) => { e.stopPropagation(); if (t0 < 0) headset(); };
+  go.focus({ preventScroll: true });
   $('#vr-skip').onclick = (e) => { e.stopPropagation(); fade(); };
   const mute = $('#vr-mute');
-  const syncMute = () => { mute.textContent = sound.enabled ? 'Sound on' : 'Sound off'; mute.setAttribute('aria-pressed', String(sound.enabled)); };
+  const syncMute = () => { mute.querySelector('.snd-label').textContent = sound.enabled ? 'Sound on' : 'Sound off'; mute.setAttribute('aria-pressed', String(sound.enabled)); };
   syncMute();
   mute.onclick = (e) => { e.stopPropagation(); sound.start(); sound.toggle(); syncMute(); };
   addEventListener('keydown', (e) => { if (!finished && e.key === 'Escape') fade(); });

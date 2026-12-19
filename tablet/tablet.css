@@ -1,6 +1,6 @@
 /* An old Android tablet (the 2011-2012 "Holo" look): black and dark grey, thin light type,
    one cyan accent, a black system bar with outline keys. No logos. */
-:root{--holo:#33b5e5;--holo-d:#0099cc;--bg:#101214;--panel:#1b1d20;--line:#2c3035;--text:#e8eaed;--muted:#9aa0a6}
+:root{--ease-out:cubic-bezier(0.23,1,0.32,1);--ease-in-out:cubic-bezier(0.77,0,0.175,1);--holo:#33b5e5;--holo-d:#0099cc;--bg:#101214;--panel:#1b1d20;--line:#2c3035;--text:#e8eaed;--muted:#9aa0a6}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:#000;color:var(--text);font-family:Roboto,"Droid Sans","Helvetica Neue",Arial,sans-serif;-webkit-font-smoothing:antialiased;overflow:hidden;user-select:none}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}
@@ -8,7 +8,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--holo);outline-offse
 #device{position:absolute;inset:0 0 48px 0;overflow:hidden;background:#05070a radial-gradient(120% 90% at 20% 10%,#17324a 0%,#0b1622 45%,#030507 100%)}
 /* faint diagonal lines of the period's default wallpapers */
 #device::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(115deg,transparent 0 46px,#33b5e50b 46px 47px);pointer-events:none}
-.screen{position:absolute;inset:0;display:none;flex-direction:column;animation:in .22s ease-out}
+.screen{position:absolute;inset:0;display:none;flex-direction:column;animation:in .22s var(--ease-out)}
 .screen.active{display:flex}
 @keyframes in{from{opacity:0;transform:scale(.97)}to{opacity:1;transform:none}}
 
@@ -18,8 +18,9 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--holo);outline-offse
 #lock-time{font-size:clamp(64px,14vw,132px);font-weight:200;letter-spacing:-.02em;line-height:1}
 #lock-date{font-size:clamp(14px,2.2vw,20px);color:var(--muted);text-transform:uppercase;letter-spacing:.12em;margin-top:6px}
 .lock-owner{color:var(--muted);font-size:14px;margin:0}
-.unlock-ring{width:118px;height:118px;border-radius:50%;border:2px solid #ffffff55;display:grid;place-items:center;margin-top:24px;touch-action:none;transition:border-color .2s,transform .2s}
-.unlock-ring:hover,.unlock-ring.dragging{border-color:var(--holo);transform:scale(1.04)}
+.unlock-ring{width:118px;height:118px;border-radius:50%;border:2px solid #ffffff55;display:grid;place-items:center;margin-top:24px;touch-action:none;transition:border-color .2s var(--ease-out),transform .2s var(--ease-out)}
+.unlock-ring.dragging{border-color:var(--holo);transform:scale(1.04)}
+@media(hover:hover) and (pointer:fine){.unlock-ring:hover{border-color:var(--holo);transform:scale(1.04)}}
 .lock-glyph{width:26px;height:20px;border:2px solid #fff;border-radius:4px;position:relative;top:6px}
 .lock-glyph::before{content:"";position:absolute;left:3px;top:-15px;width:16px;height:14px;border:2px solid #fff;border-bottom:0;border-radius:9px 9px 0 0}
 .lock-hint{font-size:12px;color:#7a8087;margin:0}
@@ -60,12 +61,12 @@ button.row:hover,a.row:hover{background:#33b5e518}
 .row strong{display:block;font-weight:400;font-size:17px}
 .row span{display:block;color:var(--muted);font-size:13px;margin-top:3px}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
-.chip{border:1px solid #3d444c;background:#1a1d21;border-radius:2px;padding:4px 8px;font-size:12px;color:#cfd4da}
+.chip{border:1px solid #3d444c;background:#1a1d21;border-radius:2px;padding:4px 8px;font-size:13px;color:#cfd4da}
 ul.points{margin:6px 0 0;padding-left:20px;line-height:1.5;color:#d7dadf}
 ul.points li{margin:4px 0}
 .person{display:flex;gap:18px;align-items:center}
 .person img{width:96px;height:96px;object-fit:cover;border-radius:2px;border:1px solid #333}
-.link-btn{display:inline-block;margin:6px 8px 0 0;padding:10px 14px;background:#2a2e33;border-bottom:2px solid var(--holo-d);color:#fff;text-decoration:none;font-size:14px}
+.link-btn{display:inline-flex;align-items:center;min-height:44px;margin:6px 8px 0 0;padding:0 16px;background:#2a2e33;border-bottom:2px solid var(--holo-d);color:#fff;text-decoration:none;font-size:14px}
 .link-btn:hover{background:#353a40}
 .card{background:var(--panel);border:1px solid var(--line);padding:12px 14px;margin:8px 0}
 .card h3{margin:0;font-weight:400;font-size:16px}
@@ -95,5 +96,12 @@ ul.points li{margin:4px 0}
 .i-batt::before{content:"";position:absolute;top:-4px;left:2px;width:3px;height:2px;background:#ccc}
 .i-batt i{display:block;width:100%;height:72%;background:var(--holo)}
 @media(max-width:600px){.app-grid{grid-template-columns:repeat(3,1fr)}.app-icon{width:clamp(40px,7vh,52px);height:clamp(40px,7vh,52px)}.nav-keys{margin-left:0}}
-@media(prefers-reduced-motion:reduce){.screen{animation:none}}
+@media(prefers-reduced-motion:reduce){.screen{animation-name:fade}*,*::before,*::after{transition-property:opacity,color,background-color,border-color!important}.unlock-ring.dragging{transform:none}button:active,a:active{transform:none!important}}
+@keyframes fade{from{opacity:0}}
 .card h3.with-ico{display:flex;align-items:center;gap:10px}.card h3.with-ico .ui-ico{width:26px;height:26px;flex:none}
+
+/* polish (Dec 2026): reading measure, press feedback, focus inside scrolling lists */
+.app-body p,.app-body ul.points,.card{max-width:68ch}
+.list .row:focus-visible{outline-offset:-2px}
+.app-grid button,.row,.link-btn,.up,#recent-list button,.nav-keys button{transition:background-color .15s var(--ease-out),transform .16s var(--ease-out)}
+.app-grid button:active,.row:active,.link-btn:active,.up:active,#recent-list button:active,.nav-keys button:active{transform:scale(.97)}
