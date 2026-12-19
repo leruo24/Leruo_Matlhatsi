@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createPanoView, homeView, PANO, PANO_DIR, TIMES, LIGHT, timeOfDay } from './pano-view.js';
+import { createPanoView, homeView, PANO, PANO_DIR, PANO_V, TIMES, LIGHT, timeOfDay } from './pano-view.js';
 import { createDogs, VIEW, EYE_H, NavGrid } from './dogs.js';
 import { createCows } from './cows.js';
 import { createChickens } from './chickens.js';
@@ -262,7 +262,7 @@ try {
 } catch (error) {
   console.warn('3D room unavailable', error);
   renderer?.dispose(); renderer = null; pano = null;
-  canvas.style.background = `#111811 url(${PANO_DIR + currentTime() + '/' + PANO.low}) center / auto 160% repeat-x`;
+  canvas.style.background = `#111811 url(${PANO_DIR + currentTime() + '/' + PANO.low + PANO_V}) center / auto 160% repeat-x`;
   $('#time-chip').hidden = true;
   say('Still panorama fallback: image pan only. The live 360° view needs WebGL.', 0);
   wake();

@@ -21,6 +21,8 @@ import { blend } from './motion.js';
  * Coordinates: three.js, relative to the eye (x right, y up, -z straight ahead toward the desk).
  */
 export const PANO_DIR = 'assets/workshop-3d/';
+/** bumped whenever the renders change, so browsers never keep showing an old panorama or depth map */
+export const PANO_V = '?v=20261220';
 /** The four lighting sets rendered in Blender (blender/timeofday.py), one per folder. */
 export const TIMES = Object.freeze(['sunrise', 'day', 'sunset', 'night']);
 /** Which set matches a local time: sunrise 05:00-07:59, day 08:00-16:29, sunset 16:30-19:29,
@@ -163,13 +165,13 @@ export function createPanoView({ scene, loader, renderer, camera, onChange = () 
   function loadSet() {
     const id = ++loadId;
     const L = id === 1 ? loader : new THREE.TextureLoader();   // only the first load counts toward 'Ready'
-    const low = L.load(dir() + PANO.low, () => {
+    const low = L.load(dir() + PANO.low + PANO_V, () => {
       if (id !== loadId) return;
       prep(low); renderer.initTexture?.(low);
       uniforms.tLow.value = low; uniforms.uTiles.value = 1; onChange();
     });
     let loaded = 0;
-    const tiles = set.map((name) => new THREE.TextureLoader().load(dir() + name, (t) => {
+    const tiles = set.map((name) => new THREE.TextureLoader().load(dir() + name + PANO_V, (t) => {
       if (id !== loadId) return;
       prep(t);
       if (++loaded === set.length) {
@@ -185,7 +187,7 @@ export function createPanoView({ scene, loader, renderer, camera, onChange = () 
   }
   loadSet();
   // the distance map (nearest filtering: never blend a near edge with the far background)
-  const depthTex = new THREE.TextureLoader().load(PANO_DIR + DEPTH.file, () => {
+  const depthTex = new THREE.TextureLoader().load(PANO_DIR + DEPTH.file + PANO_V, () => {
     renderer.initTexture?.(depthTex); uniforms.tDepth.value = depthTex; uniforms.uDepthOn.value = 1; onChange();
   });
   depthTex.colorSpace = THREE.NoColorSpace; depthTex.minFilter = depthTex.magFilter = THREE.NearestFilter; depthTex.generateMipmaps = false;
