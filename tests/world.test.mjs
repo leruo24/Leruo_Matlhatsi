@@ -20,10 +20,12 @@ test('the walk/fly model exists, is compressed and stays under 15 MB', () => {
 });
 
 test('the walk/fly models are compressed, small, and credited', () => {
-  for (const n of ['pug', 'retriever', 'hen', 'hilux', 'f1', 'drone']) {
+  const files = ['pug', 'retriever', 'hen', 'hilux', 'f1', 'mustang', 'drone'].map((n) => [n, 2e6])
+    .concat(['pug', 'retriever', 'hilux', 'f1', 'mustang'].map((n) => [n + '_hi', 4e6]));   // full versions, for close up
+  for (const [n, max] of files) {
     const f = new URL(`../assets/world/props/${n}.glb`, import.meta.url);
     const size = statSync(f).size;
-    assert.ok(size > 1e4 && size < 2e6, `${n}.glb is ${(size / 1e6).toFixed(2)} MB`);
+    assert.ok(size > 1e4 && size < max, `${n}.glb is ${(size / 1e6).toFixed(2)} MB`);
     const buf = readFileSync(f);
     const json = JSON.parse(buf.subarray(20, 20 + buf.readUInt32LE(12)).toString());
     assert.ok(json.extensionsUsed?.includes('EXT_meshopt_compression'), `${n} is meshopt-compressed`);

@@ -1,7 +1,10 @@
 // Models in the walk and superhero views, loaded after the farm so the farm shows first:
 //   a pug and a golden retriever by the front of the office (they turn to look at you when you come near),
 //   four hens around the coop (they walk, stop and peck, using the hen's own skeleton),
-//   a pickup parked on the gravel, a single-seater racing car, and a drone that circles the yard.
+//   a pickup parked side by side with the Land Cruiser, a single-seater and a fastback in the garage,
+//   and a drone that circles the yard.
+// Each model comes in two versions: a light one that loads first and is used from a distance, and the full one
+// (barely or not at all simplified, 2048 px textures) that replaces it close up.
 // Each model is by its own creator, used with permission, with name badges and sponsor logos removed
 // (credits in README.md). Positions are in Blender's ground plane (x, y; three.js x, -z), like the walk map.
 import * as THREE from 'three';
@@ -11,16 +14,21 @@ const toThree = (x, y, z, out = new THREE.Vector3()) => out.set(x, z, -y);
 const DEG = Math.PI / 180;
 /** three.js yaw that turns a model's local front (fx, fz) to face Blender direction `a` (radians, from +x toward +y) */
 const yawFor = (front, a) => Math.atan2(Math.cos(a), -Math.sin(a)) - Math.atan2(front[0], front[1]);
-const FRONT_Z = [0, 1], FRONT_NEG_X = [-1, 0];
+const FRONT_Z = [0, 1], FRONT_NEG_X = [-1, 0], FRONT_NEG_Z = [0, -1];
 
-// parked things: centre (Blender x, y), heading in degrees, the footprint kept clear on the walk map
+// parked things: centre (Blender x, y), heading in degrees, the footprint kept clear on the walk map, and the
+// distance (m) out to which the full model is drawn. z, when given, is the floor height (the garage's slab).
 const PARKED = [
-  { name: 'hilux', at: [-11.2, 12.6], heading: -12, front: FRONT_Z, box: [2.75, 1.2] },
-  { name: 'f1', at: [-1.6, 10.9], heading: -165, front: FRONT_NEG_X, box: [2.55, 0.95] },
+  // side by side with the Land Cruiser (centre -4.8, 17.0, facing -18 degrees), 3.25 m to its right (a parking
+  // space's width between the bodies), the same way round
+  { name: 'hilux', at: [-5.80, 13.91], heading: -18, front: FRONT_Z, box: [2.75, 1.2], near: 12 },
+  // the garage's two bays, noses out
+  { name: 'f1', at: [-19.547, 35.133], z: 2.302, heading: -80, front: FRONT_NEG_X, box: [2.55, 0.95], near: 20 },
+  { name: 'mustang', at: [-16.593, 35.655], z: 2.302, heading: -80, front: FRONT_NEG_Z, box: [2.45, 1.2], near: 20 },
 ];
 const DOGS = [
-  { name: 'pug', at: [1.7, 6.4], heading: -110, box: [0.32, 0.14] },
-  { name: 'retriever', at: [-1.3, 6.9], heading: -70, box: [0.6, 0.2] },
+  { name: 'pug', at: [1.7, 6.4], heading: -110, box: [0.32, 0.14], near: 14 },
+  { name: 'retriever', at: [-1.3, 6.9], heading: -70, box: [0.6, 0.2], near: 14 },
 ];
 const COOP = [-3.5, -11.0];
 const HENS = 4;
@@ -32,10 +40,14 @@ export function createProps({ scene, loader, nav, renderer }) {
   let ready = false;
 
   const shadows = (o, receive = false) => o.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = receive; m.frustumCulled = !m.isSkinnedMesh; } });
-  /** stand a model on the ground: centred over its origin, its lowest point at 0 */
-  function grounded(obj) {
+  /** stand a model on the ground (centred over its origin, its lowest point at 0), as the far level of an LOD;
+   *  the full model is added as the near level when it arrives */
+  const lods = {};
+  function grounded(name, obj) {
     const b = new THREE.Box3().setFromObject(obj, true), c = b.getCenter(new THREE.Vector3());
-    const inner = new THREE.Group(); inner.add(obj); obj.position.set(-c.x, -b.min.y, -c.z);
+    const inner = new THREE.Group(), lod = new THREE.LOD();
+    lod.position.set(-c.x, -b.min.y, -c.z); lod.addLevel(obj, 0); inner.add(lod);
+    lods[name] = lod;
     return inner;
   }
   function ground(x, y) { return nav?.groundAt(x, y) ?? 0; }
@@ -52,18 +64,19 @@ export function createProps({ scene, loader, nav, renderer }) {
 
   async function load() {
     const get = (n) => loader.loadAsync(URL + n + '.glb');
-    const [hilux, f1, pug, retriever, dr, ...henScenes] = await Promise.all([
-      get('hilux'), get('f1'), get('pug'), get('retriever'), get('drone'), ...Array.from({ length: HENS }, () => get('hen')),
+    const [hilux, f1, mustang, pug, retriever, dr, ...henScenes] = await Promise.all([
+      get('hilux'), get('f1'), get('mustang'), get('pug'), get('retriever'), get('drone'), ...Array.from({ length: HENS }, () => get('hen')),
     ]);
-    const models = { hilux, f1, pug, retriever };
+    const models = { hilux, f1, mustang, pug, retriever };
 
     for (const p of PARKED) {
       // holder: place and heading; tilt: the slope under the wheels; then the model itself
-      const inner = grounded(models[p.name].scene); shadows(inner, true);
+      shadows(models[p.name].scene, true); const inner = grounded(p.name, models[p.name].scene);
       const holder = new THREE.Group(), tilt = new THREE.Group();
       tilt.add(inner); holder.add(tilt); group.add(holder);
       const a = p.heading * DEG;
-      const { pitch, roll } = settle(holder, p.at[0], p.at[1], a, p.box[0], p.box[1]);
+      const { pitch, roll } = p.z != null ? (holder.position.copy(toThree(p.at[0], p.at[1], p.z)), { pitch: 0, roll: 0 })
+        : settle(holder, p.at[0], p.at[1], a, p.box[0], p.box[1]);
       holder.rotation.y = yawFor(p.front, a);
       // nose up for a rising slope, the left side up when the ground falls to the right
       if (p.front === FRONT_Z) { tilt.rotation.x = -pitch; tilt.rotation.z = roll; }   // front +Z, left +X
@@ -72,7 +85,7 @@ export function createProps({ scene, loader, nav, renderer }) {
     }
 
     for (const d of DOGS) {
-      const inner = grounded(models[d.name].scene); shadows(inner);
+      shadows(models[d.name].scene); const inner = grounded(d.name, models[d.name].scene);
       const holder = new THREE.Group(); holder.add(inner); group.add(holder);
       holder.position.copy(toThree(d.at[0], d.at[1], ground(d.at[0], d.at[1])));
       const rest = yawFor(FRONT_Z, d.heading * DEG);
@@ -104,8 +117,16 @@ export function createProps({ scene, loader, nav, renderer }) {
     drone.obj.traverse((o) => { if (/prop/i.test(o.name)) drone.props.push(o); });
     group.add(drone.obj);
 
-    group.traverse((o) => { if (o.isMesh) for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap']) if (o.material[k]) renderer?.initTexture?.(o.material[k]); });
+    const upload = (root) => root.traverse((o) => { if (o.isMesh) for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap']) if (o.material[k]) renderer?.initTexture?.(o.material[k]); });
+    upload(group);
     ready = true;
+    // then the full models, one by one, as the near level of each LOD
+    for (const p of [...DOGS, ...PARKED]) {
+      try {
+        const hi = (await get(p.name + '_hi')).scene; shadows(hi, PARKED.includes(p)); upload(hi);
+        const lod = lods[p.name]; lod.levels[0].distance = p.near; lod.addLevel(hi, 0);
+      } catch (e) { console.warn('full model not loaded:', p.name, e); }
+    }
   }
 
   /* ---- per frame ---- */

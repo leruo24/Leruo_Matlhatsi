@@ -13,7 +13,7 @@ Build and render with Blender's Python module (`pip install bpy==5.3.0`, Python 
 - `materials.py`: procedural Cycles materials (concrete, straight-grain timber, gravel, water, distance haze). The ground uses photo textures from `assets.py`.
 - `props.py`: the building (with `picture_window()`), desk setup, ESP32 bench, whiteboard wall, terrain and pond.
 - `nature.py`: procedural trees with leaf cards, fences, the garage, barn and tank, and the farmhouse (the old skyline function is no longer called).
-- `vehicles.py`: the Land Cruiser 79 double cab (separate body panels with 4 mm shut lines, a hollow cab with real glass and seats, black flares, steel bumper, round headlamps, chassis, axles, springs, mud-terrain tyres with tread blocks and multi-spoke wheels), plus the orange mid-engined car and, since 19 December 2026, our own racing-green fastback grand tourer in the garage (`grand_tourer()`: lofted from cross-sections that follow smooth curves along the car, subdivided with a creased shoulder line; lamps, grille, mirrors, exhausts and diffuser are placed by casting rays onto the finished surface). No badges or number plates.
+- `vehicles.py`: the Land Cruiser 79 double cab (separate body panels with 4 mm shut lines, a hollow cab with real glass and seats, black flares, steel bumper, round headlamps, chassis, axles, springs, mud-terrain tyres with tread blocks and multi-spoke wheels). The garage is empty here: since 19 December 2026 its two cars (a single-seater and a fastback) are full models that the page loads in Walk and Fly (`../js/props3d.js`). No badges or number plates.
 - `assets.py`: the free third-party assets: Poly Haven props placed around the room, photo leaf and bark materials for the trees, textured grass and gravel, and grass blades (hair curves) near the workshop.
 - `animals.py`: the three dogs (Skin-modifier bodies with hair-curve fur in their coat colours) and the cows.
 - `farm_office.py` (pass 6): the modern farm office (pendants, rug, framed photos, books, window seat, floor lamp, corner plant), the ESP32 kit on the bench, the farm (crop fields, windpump and dam, silos, implement shed, chicken coop, tractors), the mountain ranges and the city.
@@ -94,7 +94,7 @@ Third pass (22 November 2026):
 - The Land Cruiser is rebuilt from a box model to a detailed procedural model, matched to the photo's truck. The snorkel is gone, because the photo shows none.
 - The garage has corrugated cladding, LED battens and a concrete slab, and its open front now faces the camera. The farmhouse and barn faced away from the eye because of an angle bug; that's fixed, and the farmhouse's lit windows now show and reflect in the pond.
 - The garage and truck have moved so the left of the frame reads like the photo: the garage with both cars, then the truck.
-- The sports cars have arches, glass, tread tyres and lamps. They are still simple shapes.
+- The sports cars have arches, glass, tread tyres and lamps. They are still simple shapes. (Removed on 19 December 2026; see above.)
 - The dog fur is thinner, about four times denser, clumped and patchy. The standing dog's legs are slimmer. The dogs still read as soft toys: their skin-modifier bodies aren't anatomical sculpts, and no free, licence-verified dog model was reachable (download.blender.org is blocked as well).
 
 Second pass (20 November 2026):

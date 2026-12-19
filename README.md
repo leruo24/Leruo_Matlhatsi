@@ -239,9 +239,12 @@ The old room modules (`js/room.js`, `js/room-seam.js`, `js/room-detail.js` and t
 
 ### Walk and Fly: real 3D dogs, hens, vehicles and a drone (19 December 2026)
 - The dogs and hens in Walk and Fly are now real 3D models instead of flat cut-outs: a pug and a golden retriever stand at the front of the office and turn to look at you when you walk up; four hens wander round the coop, stop and peck (animated through the hen model's own skeleton). The cows are still cut-outs.
-- New on the gravel: a pickup (Hilux-style double cab) next to the Land Cruiser, and a single-seater racing car in our own green, cream and carbon livery. A drone flies a slow figure of eight over the yard with its propellers turning.
-- In the garage, the old box-section fastback is replaced by our own design: a racing-green fastback grand tourer (`grand_tourer()` in `blender/vehicles.py`). The laptop on the desk is redrawn too: separate keycaps in a recessed well, speaker grilles, a bigger trackpad, a barrel hinge, a webcam and a power light. Its screen stays exactly where it was, so the live lock screen and "Use the computer" still line up.
-- The models load after the farm (`js/props3d.js`), so the farm shows first. They add about 118,000 triangles and 36 draw calls (measured in headless Chrome with software WebGL, shadows included: 278 to 314 calls). Their footprints are blocked on the walk map, so you walk round them. With reduced motion on, they hold still.
+- A pickup (Hilux-style double cab) is parked side by side with the Land Cruiser on the gravel. A drone flies a slow figure of eight over the yard with its propellers turning.
+- The garage now holds the single-seater (in our own green, cream and carbon livery) and a red fastback (the Mustang model, badge and number plate removed). The two earlier code-built cars are gone from the scene.
+- Quality first: every model has a full version (vehicles not simplified at all, dogs barely, 2048 px textures) drawn close up, and a light version that loads first and is drawn further away (dogs 14 m, pickup 12 m, garage cars 20 m). The models load after the farm (`js/props3d.js`), so the farm shows first.
+- Cost, measured in headless Chrome with software WebGL (shadows included): about 600,000 more triangles and 50 to 60 more draw calls a frame from the office or the front yard (1.27 M to 1.87 M triangles, 327 to 386 calls in the office). The page's resolution budget steps down on slow GPUs as before.
+- Their footprints are blocked on the walk map, so you walk round them. With reduced motion on, they hold still.
+- The desk laptop is redrawn (separate keycaps in a recessed well, speaker grilles, a bigger trackpad, a barrel hinge, a webcam, a power light). Its screen stays exactly where it was, so the live lock screen and "Use the computer" still line up.
 - The 360 view is unchanged: it's a pre-rendered image and these models aren't in it.
 
 ### Asset sources and licences
@@ -256,9 +259,11 @@ The old room modules (`js/room.js`, `js/room-seam.js`, `js/room-detail.js` and t
   - `pug.glb`, `retriever.glb`: "Pug Dog Low Poly" and "Retriver Dog Low Poly".
   - `hen.glb`: the rigged hen (exported from Character Creator 4); the walk and peck are animated in the page.
   - `hilux.glb`: the pickup, with its spoof "TOTOYA" tailgate badge and the cab interior removed.
+  - `mustang.glb`: "Mustang 13.04.2021" (Blender), with its number plate and studio set removed, its panel-gap cuts and smoothing baked in, and its paint and glass rebuilt as standard materials so they survive the export.
   - `f1.glb`: "Formula 1 mesh" by **Dil Afroze Ahmad**, who asks to be credited. The original livery (team and sponsor logos) is replaced with our own colours, made by filtering the logos out of the texture.
   - `drone.glb`: the quadcopter, with hidden internal parts removed and plain materials.
-- The fastback grand tourer and the laptop are our own designs, modelled in code (`blender/vehicles.py`, `blender/props.py`); a Mustang and a low-poly notebook were looked at as references only, and nothing from them is used.
+- `*_hi.glb` are the full versions of the same models, drawn close up.
+- The laptop is our own design, modelled in code (`blender/props.py`).
 
 ## Scene motion and verification
 
