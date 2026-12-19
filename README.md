@@ -67,6 +67,7 @@ The intro headline is `intro.headline` in `os/content.js`, and the intro images 
 - Depth map generated offline with [Depth Anything V2](https://github.com/DepthAnything/Depth-Anything-V2) (small model, Apache-2.0). Image clean-up (badges, the intro's baked-in text) was done with [LaMa](https://github.com/advimman/lama) (Apache-2.0). Neither model is shipped.
 - Whiteboard handwriting fonts: Permanent Marker (Apache-2.0) and Caveat (OFL), baked into the image
 - Sound recordings: CC0 clips from freesound.org, taken from the [ESC-50 dataset](https://github.com/karolpiczak/ESC-50): cows by felix.blume and others, birdsong, crickets, "Dog Snores", mouse clicks and typing. Per-clip credits are in that repo's LICENSE file. The supercar rev, river, PC and sprinkler sounds are synthesised.
+- Logo and loading screen: the LM. signature animation was designed with Google Gemini for Leruo and adapted here (`js/boot-logo.js`, `assets/logo/`). Its tagline uses the Chewy font by Sideshow, self-hosted from [Fontsource](https://fontsource.org/fonts/chewy) under the Apache License 2.0 (`assets/fonts/CHEWY-LICENSE.txt`).
 - [Three.js](https://threejs.org) (MIT). Concept inspired by [Henry Heffernan's portfolio](https://henryheffernan.com).
 
 ## 3D preview room (`look-around.html`)
@@ -262,13 +263,15 @@ The old room modules (`js/room.js`, `js/room-seam.js`, `js/room-detail.js` and t
 - `assets/room/grass.jpg`: patch-synthesised from the photo's meadow.
 - Moved out of the runtime folders (unused): `backdrop.jpg`, `wood-planks.jpg`, `wooden_table_03.glb`. They're now in `reference-archive/unused-room-assets/`.
 - `vendor/three/addons/`: GLTFLoader and BufferGeometryUtils from three.js r170 (MIT).
-- `assets/world/props/*.glb` (Walk and Fly): free models from CGTrader and Free3D, used with their creators' permission (December 2026). Changes: name badges and sponsor logos removed, meshes simplified and textures resized for the web with glTF-Transform.
-  - `pug.glb`, `retriever.glb`: "Pug Dog Low Poly" and "Retriver Dog Low Poly".
-  - `hen.glb`: the rigged hen (exported from Character Creator 4); the walk and peck are animated in the page.
-  - `hilux.glb`: the pickup, with its spoof "TOTOYA" tailgate badge and the cab interior removed.
-  - `mustang.glb`: "Mustang 13.04.2021" (Blender), with its number plate and studio set removed, its panel-gap cuts and smoothing baked in, and its paint and glass rebuilt as standard materials so they survive the export.
-  - `f1.glb`: "Formula 1 mesh" by **Dil Afroze Ahmad**, who asks to be credited. The original livery (team and sponsor logos) is replaced with our own colours, made by filtering the logos out of the texture.
-  - `drone.glb`: the quadcopter, with hidden internal parts removed and plain materials.
+- `assets/world/props/*.glb` (Walk and Fly): free models from CGTrader and Free3D, used with their creators' permission (December 2026). Listing titles are as they appear on each site. The listings Leruo downloaded from did not show the creators' names in the browser history, so only names given in the files themselves are credited. Changes: name badges and sponsor logos removed, meshes simplified and textures resized for the web with glTF-Transform.
+  - `pug.glb`: CGTrader, "Pug Dog Low Poly 3D Model Wildlife Game Asset".
+  - `retriever.glb`: CGTrader, "Retriever Dog Low Poly 3D Model Wildlife Game Asset".
+  - `hen.glb`: CGTrader, "Free low-poly Hen" (rigged, exported from Character Creator 4); the walk and peck are animated in the page.
+  - `hilux.glb`: CGTrader, "Totoya 4x4 Offroad Pick-up Car Vehicle Game Ready SUV Low Poly", with its spoof tailgate badge and the cab interior removed.
+  - `drone.glb`: CGTrader, "Drone free 3D model", with hidden internal parts removed and plain materials.
+  - `f1.glb`: Free3D, "Formula 1" (the file is named "Formula 1 mesh" by **Dil Afroze Ahmad**, who asks to be credited). The original livery (team and sponsor logos) is replaced with our own colours, made by filtering the logos out of the texture.
+  - `mustang.glb`: Free3D download "Mustang 13.04.2021" (Blender), with its number plate and studio set removed, its panel-gap cuts and smoothing baked in, and its paint and glass rebuilt as standard materials so they survive the export.
+  - Looked at but not used (no credit needed unless added later): "Low Poly Tree Scene Free" by Nicholas-3D on Sketchfab, TurboSquid's grass and FPV remote models, and Free3D's notebook and sports cars. The drone remote and the laptop are our own designs.
 - `*_hi.glb` are the full versions of the same models, drawn close up.
 - The laptop is our own design, modelled in code (`blender/props.py`).
 

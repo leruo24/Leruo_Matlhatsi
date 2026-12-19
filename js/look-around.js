@@ -46,7 +46,11 @@ const sound = {
 };
 canvas.addEventListener('pointerdown', () => sound.start(), { once: true });
 
-const loop = createRenderLoop(draw, { enabled: () => !document.hidden && !screen.open });
+const booting = () => document.documentElement.classList.contains('booting');
+const loop = createRenderLoop(draw, { enabled: () => !document.hidden && !screen.open && !booting() });
+addEventListener('boot:done', () => loop.wake());
+// fail-safe: never stay paused if the loading screen's script did not run
+setTimeout(() => { if (booting()) { document.documentElement.classList.remove('booting'); document.getElementById('boot')?.remove(); loop.wake(); } }, 12000);
 const wake = () => loop.wake();
 const animating = () => !!pano && !paused && !reduced.matches;
 

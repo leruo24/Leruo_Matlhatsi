@@ -40,7 +40,7 @@ export function createIntro({ view, onDone = () => {}, skip = false }) {
   function frame(now) {
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
     sound.update(dt);
-    if (!finished) office.draw(dt, true, reduced.matches);
+    if (!finished && !document.documentElement.classList.contains('booting')) office.draw(dt, true, reduced.matches);
     if (t0 >= 0 && !finished) {
       const t = (now - t0) / 1000;
       $('.vr-office').style.transform = `scale(${1.02 + 0.28 * span(t, 0, 1.0)})`;
