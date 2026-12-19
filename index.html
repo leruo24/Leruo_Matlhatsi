@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en" class="booting"><head><meta charset="utf-8"><link rel="icon" href="assets/logo/lm-mark.svg" type="image/svg+xml"><link rel="icon" href="assets/logo/favicon-32.png" sizes="32x32" type="image/png"><link rel="apple-touch-icon" href="assets/logo/apple-touch-icon.png"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Leruo Matlhatsi · Personal Portfolio</title>
 <script type="importmap">{"imports":{"three":"./vendor/three/three.module.min.js","three/addons/":"./vendor/three/addons/"}}</script>
-<link rel="stylesheet" href="css/room.css?v=202612192342"><link rel="stylesheet" href="css/drone-remote.css?v=202612192342"></head><body><div id="boot" class="boot" role="img" aria-label="LM. A wacky Larry creation. Loading the site.">
+<link rel="stylesheet" href="css/room.css?v=202612192350"><link rel="stylesheet" href="css/drone-remote.css?v=202612192350"></head><body><div id="boot" class="boot" role="img" aria-label="LM. A wacky Larry creation. Loading the site.">
 <svg class="boot-sig" viewBox="150 30 510 266" aria-hidden="true"><defs>
 <filter id="boot-glow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="3.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
 <linearGradient id="boot-body" x1="0" x2="1"><stop offset="0" stop-color="#1a1f1b"/><stop offset=".45" stop-color="#3a423b"/><stop offset="1" stop-color="#121613"/></linearGradient>
@@ -17,7 +17,8 @@
 <svg class="boot-crack" viewBox="0 0 400 400" aria-hidden="true"><g stroke="rgba(244,245,240,.68)" stroke-width="1.5" fill="none" stroke-linecap="round"><path d="M200 200 165 142 138 118M200 200 248 156 286 130M200 200 256 236 296 268M200 200 152 248 112 292M200 200 196 112 208 68M200 200 122 198 72 184"/><path d="M165 142 198 136M248 156 246 218M152 248 210 256" stroke-width="1"/></g><circle cx="200" cy="200" r="6" fill="rgba(132,224,99,.75)"/></svg>
 <svg id="boot-fly" class="boot-fly" viewBox="-60 -155 120 175" aria-hidden="true"><path d="M0 0-11 -32 0 -40 11 -32Z" fill="url(#boot-nib)" stroke="#111612" stroke-width="1.2"/><line y2="-23" stroke="#111612" stroke-width="1.6"/><circle cy="-23" r="1.9" fill="#111612"/><rect x="-11.5" y="-44" width="23" height="7" rx="2" fill="#84e063"/><path d="M-11 -44-13 -142Q0 -156 13 -142L11 -44Z" fill="url(#boot-body)" stroke="rgba(255,255,255,.22)" stroke-width="1.1"/><path d="M13 -126h5l-1 54h-5Z" fill="#dbe0d9"/><rect x="-13" y="-142" width="26" height="5" rx="1.5" fill="#84e063"/></svg>
 </div>
-<script src="js/boot-logo.js?v=202612192342"></script>
+<link id="site-main" rel="modulepreload" href="js/look-around.js?v=202612192350">
+<script src="js/boot-logo.js?v=202612192350"></script>
 
 <section id="vr" aria-label="Intro">
 <canvas class="vr-shot vr-office" role="img" aria-label="A busy black-and-white office with a VR headset on the desk."></canvas>
@@ -90,4 +91,7 @@
 <div id="fpv-hud" class="fpv-hud" hidden><div class="rc-osd"><span class="osd-mode" data-osd="mode">Manual</span><span data-osd="h">H 0.0 m</span><span data-osd="d">D 0 m</span><span data-osd="s">0.0 m/s</span></div>
 <button id="fpv-exit" class="fpv-exit"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>Back to the remote</button></div>
 <dialog id="screen"><button id="exit">Leave computer</button><iframe title="Portfolio device" id="device"></iframe></dialog>
-<script type="module" src="js/look-around.js?v=202612192342"></script></body></html>
+<script>
+// fail-safe: start the site even if the loading screen's script never ran
+setTimeout(function(){ if (!window.__siteStarted) { window.__siteStarted = true; var s = document.createElement('script'); s.type = 'module'; s.src = document.getElementById('site-main').href; document.body.appendChild(s); document.documentElement.classList.remove('booting'); var b = document.getElementById('boot'); if (b) b.remove(); } }, 12000);
+</script></body></html>

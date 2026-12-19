@@ -2,6 +2,7 @@
 // (once the page has loaded) the pen is thrown at the screen, the glass cracks and the screen fades into the
 // site. Adapted from the "LM. Live Signature Animation" designed with Gemini (no sound, no controls here).
 // Reduced motion: the finished logo, then a plain fade. ?nointro skips it.
+// The 3D site starts when the logo leaves (see startSite).
 (() => {
   const boot = document.getElementById('boot');
   if (!boot) return;
@@ -20,7 +21,17 @@
     setTimeout(() => boot.remove(), 520);
   };
   // the 3D view and the office intro hold their drawing while the logo covers them (html.booting)
-  function ready() { document.documentElement.classList.remove('booting'); dispatchEvent(new Event('boot:done')); }
+  function ready() { document.documentElement.classList.remove('booting'); startSite(); dispatchEvent(new Event('boot:done')); }
+  // The 3D site (js/look-around.js) is downloaded while the pen writes (modulepreload) but only run
+  // once the logo is done: building the farm, decoding the 360 render and uploading it to the GPU
+  // are long main-thread jobs that made the pen stutter when they ran at the same time.
+  function startSite() {
+    if (window.__siteStarted) return;
+    if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', startSite, { once: true }); return; }
+    window.__siteStarted = true;
+    const s = document.createElement('script'); s.type = 'module';
+    s.src = document.getElementById('site-main').href; document.body.appendChild(s);
+  }
   if (params.has('nointro')) { boot.remove(); ready(); return; }
 
   const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
