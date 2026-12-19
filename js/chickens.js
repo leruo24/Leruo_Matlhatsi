@@ -1,3 +1,4 @@
+import { blockParked } from './parked.js';
 import * as THREE from 'three';
 import { VERT, FRAG, spriteHeading, toThree, VIEW, NavGrid } from './dogs.js';
 
@@ -18,6 +19,7 @@ export function createChickens({ scene, camera, renderer = null, onChange = () =
   const rand = (a, b) => a + Math.random() * (b - a);
   Promise.all([fetch(DIR + 'chickens.json').then((r) => r.json()), fetch(DIR + 'nav.json').then((r) => r.json())]).then(([meta, nav]) => {
     state.nav = new NavGrid(nav, 0.12);
+    blockParked(state.nav, 0.3);
     const loader = new THREE.TextureLoader(), tex = {};
     let pending = 0;
     for (const [name, m] of Object.entries(meta)) {

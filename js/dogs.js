@@ -1,3 +1,4 @@
+import { blockParked } from './parked.js';
 import * as THREE from 'three';
 
 /**
@@ -191,6 +192,7 @@ export function createDogs({ scene, camera, renderer, onChange = () => {}, sound
 
   Promise.all([fetch(DIR + 'dogs.json').then((r) => r.json()), fetch(DIR + 'nav.json').then((r) => r.json())]).then(([meta, nav]) => {
     state.nav = new NavGrid(nav, 0.3);   // a little wider than the body, so they keep off walls and furniture
+    blockParked(state.nav, 0.5);
     const loader = new THREE.TextureLoader();
     // the ball-carrying sheets, fetched once the walking sheets are in (they are only needed on a throw)
     const uploadTex = (t, done) => {

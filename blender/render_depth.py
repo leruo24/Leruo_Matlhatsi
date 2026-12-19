@@ -18,6 +18,10 @@ NEAR, FAR = 0.2, 30000.0
 bpy.ops.wm.open_mainfile(filepath=os.path.join(HERE, 'workshop.blend'))
 s = bpy.context.scene
 s.camera = bpy.data.objects['PanoCam']
+if os.environ.get('PARKED'):          # the Walk/Fly vehicles (parked.py)
+    sys.path.insert(0, HERE)
+    import parked
+    parked.add_parked(os.environ['PARKED'])
 
 def hide(o):
     o.hide_render = True

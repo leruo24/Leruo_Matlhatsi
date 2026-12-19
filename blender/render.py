@@ -4,7 +4,7 @@ Render a view of blender/workshop.blend.
     python blender/render.py pano   out.png [width] [samples] [tile i/n]
 'front' uses the camera matched to the approved photo; 'pano' is the 360-degree view from the
 same eye. TIME=sunrise|day|sunset|night applies a time-of-day preset (timeofday.py). With NODOGS=1 in the environment the three dogs are left out, and with NOCOWS=1 the
-cows: the 360 page draws them live, walking. Long renders can be split into horizontal strips ("tile 0/4", top first), each rendered
+cows: the 360 page draws them live, walking. PARKED=<folder> adds the Walk/Fly vehicles (parked.py). Long renders can be split into horizontal strips ("tile 0/4", top first), each rendered
 as a narrow band of latitude, and stitched with make_pano_assets.py.
 """
 import os, sys, time
@@ -19,6 +19,10 @@ tile = sys.argv[5] if len(sys.argv) > 5 else None
 bpy.ops.wm.open_mainfile(filepath=os.path.join(HERE, 'workshop.blend'))
 s = bpy.context.scene
 s.camera = bpy.data.objects['PhotoCam' if view == 'front' else 'PanoCam']
+if os.environ.get('PARKED'):          # the Walk/Fly vehicles (parked.py)
+    sys.path.insert(0, HERE)
+    import parked
+    parked.add_parked(os.environ['PARKED'])
 DOG_ROOTS = ('Golden dog (standing)', 'Golden retriever (lying)', 'Terrier (sitting)')
 def hide(o):
     o.hide_render = True

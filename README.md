@@ -273,6 +273,7 @@ The old room modules (`js/room.js`, `js/room-seam.js`, `js/room-detail.js` and t
   - `mustang.glb`: Free3D download "Mustang 13.04.2021" (Blender), with its number plate and studio set removed, its panel-gap cuts and smoothing baked in, and its paint and glass rebuilt as standard materials so they survive the export.
   - Looked at but not used (no credit needed unless added later): "Low Poly Tree Scene Free" by Nicholas-3D on Sketchfab, TurboSquid's grass and FPV remote models, and Free3D's notebook and sports cars. The drone remote and the laptop are our own designs.
 - `*_hi.glb` are the full versions of the same models, drawn close up.
+- The parked vehicles are also in the 360 view: the panorama strips around eye level and the depth map were re-rendered with them (`blender/parked.py`). Where they park is set once, in `js/parked.js`, which also keeps the dogs and hens off them.
 - The laptop is our own design, modelled in code (`blender/props.py`).
 
 ## Scene motion and verification

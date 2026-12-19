@@ -14,18 +14,8 @@ const toThree = (x, y, z, out = new THREE.Vector3()) => out.set(x, z, -y);
 const DEG = Math.PI / 180;
 /** three.js yaw that turns a model's local front (fx, fz) to face Blender direction `a` (radians, from +x toward +y) */
 const yawFor = (front, a) => Math.atan2(Math.cos(a), -Math.sin(a)) - Math.atan2(front[0], front[1]);
-const FRONT_Z = [0, 1], FRONT_NEG_X = [-1, 0], FRONT_NEG_Z = [0, -1];
+import { PARKED, FRONT_Z } from './parked.js';
 
-// parked things: centre (Blender x, y), heading in degrees, the footprint kept clear on the walk map, and the
-// distance (m) out to which the full model is drawn. z, when given, is the floor height (the garage's slab).
-const PARKED = [
-  // side by side with the Land Cruiser (centre -4.8, 17.0, facing -18 degrees), 3.25 m to its right (a parking
-  // space's width between the bodies), the same way round
-  { name: 'hilux', at: [-5.80, 13.91], heading: -18, front: FRONT_Z, box: [2.75, 1.2], near: 12 },
-  // the garage's two bays, noses out
-  { name: 'f1', at: [-19.547, 35.133], z: 2.302, heading: -80, front: FRONT_NEG_X, box: [2.55, 0.95], near: 20 },
-  { name: 'mustang', at: [-16.593, 35.655], z: 2.302, heading: -80, front: FRONT_NEG_Z, box: [2.45, 1.2], near: 20 },
-];
 const DOGS = [
   { name: 'pug', at: [1.7, 6.4], heading: -110, box: [0.32, 0.14], near: 14 },
   { name: 'retriever', at: [-1.3, 6.9], heading: -70, box: [0.6, 0.2], near: 14 },

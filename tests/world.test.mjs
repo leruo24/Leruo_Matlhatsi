@@ -46,3 +46,23 @@ test('the walk map can block out a parked vehicle', async () => {
   assert.ok(!nav.isFree(0.3, 0.3), 'along the heading blocked');
   assert.ok(nav.isFree(0.3, -0.3), 'beside it stays free');
 });
+
+test('the 360 render parks the vehicles where Walk and Fly do', async () => {
+  const { PARKED } = await import('../js/parked.js');
+  const py = readFileSync(new URL('../blender/parked.py', import.meta.url), 'utf8');
+  for (const p of PARKED) {
+    const m = py.match(new RegExp(`name='${p.name}', at=\\(([-\\d.]+), ([-\\d.]+)\\)(?:, z=([-\\d.]+))?, heading=([-\\d.]+)`));
+    assert.ok(m, `${p.name} missing from blender/parked.py`);
+    assert.deepEqual([+m[1], +m[2], +m[4]], [p.at[0], p.at[1], p.heading], p.name);
+    if (p.z != null) assert.equal(+m[3], p.z, p.name);
+  }
+});
+
+test('the 360 dogs and hens keep off the parked vehicles', async () => {
+  const { NavGrid } = await import('../js/dogs.js');
+  const { blockParked, PARKED } = await import('../js/parked.js');
+  const j = JSON.parse(readFileSync(new URL('../assets/workshop-3d/nav.json', import.meta.url)));
+  const g = new NavGrid(j, 0); const [x, y] = PARKED[0].at;
+  blockParked(g, 0.5);
+  assert.equal(g.isFree(x, y), false);
+});
