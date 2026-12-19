@@ -56,6 +56,15 @@ export class NavGrid {
     }
     this.free = free;
   }
+  /** keep an oriented rectangle out of bounds: centre (x, y), heading a (radians), half length and half width */
+  block(x, y, a, hl, hw) {
+    const c = Math.cos(a), s = Math.sin(a), r = Math.hypot(hl, hw);
+    const [i0, j0] = this.cellOf(x - r, y - r), [i1, j1] = this.cellOf(x + r, y + r);
+    for (let j = Math.max(0, j0); j <= Math.min(this.h - 1, j1); j++) for (let i = Math.max(0, i0); i <= Math.min(this.w - 1, i1); i++) {
+      const [px, py] = this.centre(i, j), dx = px - x, dy = py - y;
+      if (Math.abs(dx * c + dy * s) <= hl && Math.abs(-dx * s + dy * c) <= hw) this.free[j * this.w + i] = 0;
+    }
+  }
   cellOf(x, y) { return [Math.floor((x - this.x0) / this.cell), Math.floor((y - this.y0) / this.cell)]; }
   centre(i, j) { return [this.x0 + (i + 0.5) * this.cell, this.y0 + (j + 0.5) * this.cell]; }
   ok(i, j) { return i >= 0 && j >= 0 && i < this.w && j < this.h && this.free[j * this.w + i] === 1; }

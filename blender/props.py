@@ -213,13 +213,30 @@ def desk_setup(m):
     sphere('Mouse', 0.035, (0.66, -0.13, t + 0.012), m['plastic_black'], scale=(0.9, 1.5, 0.45), parent=d)
     # laptop, open (its screen content is drawn by the site, like the monitor's)
     lap = empty('Laptop', (-0.9, -0.05, t), math.radians(18), d)
-    box('Laptop base', (0.32, 0.22, 0.016), (0, 0, 0.008), m['alu'], bevel=0.004, parent=lap)
-    box('Laptop keys', (0.27, 0.1, 0.002), (0, 0.025, 0.0165), m['plastic_black'], bevel=0.0005, parent=lap)
-    box('Laptop trackpad', (0.1, 0.06, 0.001), (0, -0.07, 0.0163), m['alu_dark'], bevel=0.0005, parent=lap)
+    # a slim aluminium notebook of our own design (no logo): chamfered deck, separate keycaps in a recessed
+    # well, speaker grilles either side, a glass trackpad, a barrel hinge, a webcam and a power light.
+    # The screen quad ('Laptop screen') keeps its exact size and place: the site draws onto it.
+    box('Laptop base', (0.32, 0.22, 0.016), (0, 0, 0.008), m['alu'], bevel=0.005, parent=lap)
+    box('Laptop key well', (0.284, 0.112, 0.0012), (0, 0.027, 0.0158), m['alu_dark'], bevel=0.0006, parent=lap)
+    kw, kg = 0.0168, 0.0036
+    rows = [13, 13, 12, 11]
+    for r, count in enumerate(rows):
+        y = 0.07 - r * (kw + kg)
+        x0 = -(count * (kw + kg) - kg) / 2 + kw / 2
+        for k in range(count):
+            box('Laptop key', (kw, kw, 0.0016), (x0 + k * (kw + kg), y, 0.0167), m['plastic_black'], bevel=0.0007, parent=lap)
+    box('Laptop key', (0.006 * 1 + kw * 5 + kg * 4, kw, 0.0016), (0, 0.07 - 4 * (kw + kg), 0.0167), m['plastic_black'], bevel=0.0007, parent=lap)
+    for sx in (-1, 1):
+        box('Laptop speaker', (0.012, 0.1, 0.0008), (sx * 0.149, 0.027, 0.0161), m['alu_dark'], bevel=0.0003, parent=lap)
+    box('Laptop trackpad', (0.11, 0.068, 0.001), (0, -0.068, 0.0163), m['alu_dark'], bevel=0.002, parent=lap)
+    box('Laptop lip', (0.07, 0.006, 0.004), (0, -0.108, 0.0145), m['alu_dark'], bevel=0.0015, parent=lap)
+    cyl('Laptop hinge barrel', 0.0055, 0.26, (0, 0.104, 0.017), m['alu_dark'], rot=(0, math.pi / 2, 0), seg=20, parent=lap)
+    sphere('Laptop power light', 0.0016, (0.14, -0.1095, 0.009), m['bulb'], parent=lap)
     hinge = empty('Laptop hinge', (0, 0.108, 0.016), 0, lap); hinge.rotation_euler = (math.radians(-12), 0, 0)
-    box('Laptop lid', (0.32, 0.007, 0.215), (0, 0.004, 0.1075), m['alu'], bevel=0.003, parent=hinge)
+    box('Laptop lid', (0.32, 0.007, 0.215), (0, 0.004, 0.1075), m['alu'], bevel=0.004, parent=hinge)
     box('Laptop bezel', (0.31, 0.002, 0.205), (0, -0.0005, 0.1075), m['plastic_black'], bevel=0.001, parent=hinge)
     box('Laptop screen', (0.288, 0.001, 0.18), (0, -0.0018, 0.112), m['screen'], bevel=0, parent=hinge)
+    sphere('Laptop webcam', 0.0022, (0, -0.0016, 0.2075), m['bezel_gloss'], parent=hinge)
     # Stanley tumbler with handle
     cyl('Stanley cup', 0.045, 0.27, (-0.5, 0.1, t + 0.135), m['stanley'], r2=0.05, parent=d)
     cyl('Stanley lid', 0.051, 0.025, (-0.5, 0.1, t + 0.282), m['stanley'], parent=d)

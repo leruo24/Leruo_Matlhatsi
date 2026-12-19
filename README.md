@@ -237,6 +237,13 @@ The old room modules (`js/room.js`, `js/room-seam.js`, `js/room-detail.js` and t
 ### Photo version: the tablet opens (25 November 2026)
 - On `photo.html` the tablet on the desk is now a hotspot ("Open the tablet"): it opens the same tablet tour as the 3D farm, full height over the workshop. Back to the workshop, a click outside it, or Esc puts it down.
 
+### Walk and Fly: real 3D dogs, hens, vehicles and a drone (19 December 2026)
+- The dogs and hens in Walk and Fly are now real 3D models instead of flat cut-outs: a pug and a golden retriever stand at the front of the office and turn to look at you when you walk up; four hens wander round the coop, stop and peck (animated through the hen model's own skeleton). The cows are still cut-outs.
+- New on the gravel: a pickup (Hilux-style double cab) next to the Land Cruiser, and a single-seater racing car in our own green, cream and carbon livery. A drone flies a slow figure of eight over the yard with its propellers turning.
+- In the garage, the old box-section fastback is replaced by our own design: a racing-green fastback grand tourer (`grand_tourer()` in `blender/vehicles.py`). The laptop on the desk is redrawn too: separate keycaps in a recessed well, speaker grilles, a bigger trackpad, a barrel hinge, a webcam and a power light. Its screen stays exactly where it was, so the live lock screen and "Use the computer" still line up.
+- The models load after the farm (`js/props3d.js`), so the farm shows first. They add about 118,000 triangles and 36 draw calls (measured in headless Chrome with software WebGL, shadows included: 278 to 314 calls). Their footprints are blocked on the walk map, so you walk round them. With reduced motion on, they hold still.
+- The 360 view is unchanged: it's a pre-rendered image and these models aren't in it.
+
 ### Asset sources and licences
 
 - `assets/workshop-3d/`: rendered from the Blender scene in `blender/`. The models and textures in that scene, with their sources and licences, are listed in `blender/README.md`.
@@ -245,6 +252,13 @@ The old room modules (`js/room.js`, `js/room-seam.js`, `js/room-detail.js` and t
 - `assets/room/grass.jpg`: patch-synthesised from the photo's meadow.
 - Moved out of the runtime folders (unused): `backdrop.jpg`, `wood-planks.jpg`, `wooden_table_03.glb`. They're now in `reference-archive/unused-room-assets/`.
 - `vendor/three/addons/`: GLTFLoader and BufferGeometryUtils from three.js r170 (MIT).
+- `assets/world/props/*.glb` (Walk and Fly): free models from CGTrader and Free3D, used with their creators' permission (December 2026). Changes: name badges and sponsor logos removed, meshes simplified and textures resized for the web with glTF-Transform.
+  - `pug.glb`, `retriever.glb`: "Pug Dog Low Poly" and "Retriver Dog Low Poly".
+  - `hen.glb`: the rigged hen (exported from Character Creator 4); the walk and peck are animated in the page.
+  - `hilux.glb`: the pickup, with its spoof "TOTOYA" tailgate badge and the cab interior removed.
+  - `f1.glb`: "Formula 1 mesh" by **Dil Afroze Ahmad**, who asks to be credited. The original livery (team and sponsor logos) is replaced with our own colours, made by filtering the logos out of the texture.
+  - `drone.glb`: the quadcopter, with hidden internal parts removed and plain materials.
+- The fastback grand tourer and the laptop are our own designs, modelled in code (`blender/vehicles.py`, `blender/props.py`); a Mustang and a low-poly notebook were looked at as references only, and nothing from them is used.
 
 ## Scene motion and verification
 

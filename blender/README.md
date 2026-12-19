@@ -13,7 +13,7 @@ Build and render with Blender's Python module (`pip install bpy==5.3.0`, Python 
 - `materials.py`: procedural Cycles materials (concrete, straight-grain timber, gravel, water, distance haze). The ground uses photo textures from `assets.py`.
 - `props.py`: the building (with `picture_window()`), desk setup, ESP32 bench, whiteboard wall, terrain and pond.
 - `nature.py`: procedural trees with leaf cards, fences, the garage, barn and tank, and the farmhouse (the old skyline function is no longer called).
-- `vehicles.py`: the Land Cruiser 79 double cab (separate body panels with 4 mm shut lines, a hollow cab with real glass and seats, black flares, steel bumper, round headlamps, chassis, axles, springs, mud-terrain tyres with tread blocks and multi-spoke wheels), plus the orange mid-engined car and the dark fastback in the garage. All are built from published dimensions, with no badges or number plates.
+- `vehicles.py`: the Land Cruiser 79 double cab (separate body panels with 4 mm shut lines, a hollow cab with real glass and seats, black flares, steel bumper, round headlamps, chassis, axles, springs, mud-terrain tyres with tread blocks and multi-spoke wheels), plus the orange mid-engined car and, since 19 December 2026, our own racing-green fastback grand tourer in the garage (`grand_tourer()`: lofted from cross-sections that follow smooth curves along the car, subdivided with a creased shoulder line; lamps, grille, mirrors, exhausts and diffuser are placed by casting rays onto the finished surface). No badges or number plates.
 - `assets.py`: the free third-party assets: Poly Haven props placed around the room, photo leaf and bark materials for the trees, textured grass and gravel, and grass blades (hair curves) near the workshop.
 - `animals.py`: the three dogs (Skin-modifier bodies with hair-curve fur in their coat colours) and the cows.
 - `farm_office.py` (pass 6): the modern farm office (pendants, rug, framed photos, books, window seat, floor lamp, corner plant), the ESP32 kit on the bench, the farm (crop fields, windpump and dam, silos, implement shed, chicken coop, tractors), the mountain ranges and the city.
@@ -73,7 +73,7 @@ Sixth pass (23 November 2026): a modern farm office, the farm around it, and fou
 
 Fifth pass (23 November 2026):
 - **Front wall.** The front is a steel-framed glass wall (`thin_glass`) with a corner post, so the office has four walls and corners.
-- **Desk.** The laptop is open, with a separate screen object. The tablet is an old 10-inch Android-style tablet in a folio cover, also with a separate screen object.
+- **Desk.** The laptop is open, with a separate screen object. Since 19 December 2026 it has separate keycaps in a recessed well, speaker grilles, a bigger trackpad, a barrel hinge, a webcam and a power light; the screen object is unchanged. The tablet is an old 10-inch Android-style tablet in a folio cover, also with a separate screen object.
 - **Caps.** The steel shelf moved to the left wall, so the whiteboard and caps show.
 - **Cows.** `render.py` takes `NOCOWS=1`. `cow_sprites.py` renders the grazing cows, and `export_screens.py` replaces `render_monitor_mask.py`, covering all three screens.
 - **Depth map.** It ignores glass, so things outside stay visible through the windows.

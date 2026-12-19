@@ -95,12 +95,12 @@ function draw(dt, elapsed) {
     pano?.setQuality?.(budget.lowGpu);
     world?.setQuality?.(budget.lowGpu);
     if (world?.active) {
-      renderer.info.reset(); world.update(dt);
+      renderer.info.reset(); world.state.still = !animating(); world.update(dt);
       // the animals and screens follow you: watched from the walk/fly camera, not the 360 camera
       VIEW.x = world.state.pos.x; VIEW.y = world.state.pos.y; VIEW.target.copy(world.camera.position); VIEW.lift = EYE_H;
       const live = animating() ? dt : 0;
       pano?.updateScreens?.();
-      wAnimals?.dogs.update(live, reduced.matches, true); wAnimals?.cows.update(live, reduced.matches, true); wAnimals?.chickens.update(live, reduced.matches, true);
+      wAnimals?.cows.update(live, reduced.matches, true);
       worldNearby(); world.render(); reportPerf(elapsed); return true;
     }
     if (VIEW.lift) { VIEW.x = VIEW.y = VIEW.lift = 0; VIEW.target.set(0, 0, 0); }
@@ -205,7 +205,7 @@ function applyTime() {
   if (pano) { pano.setTime(t); dogs?.setTime(t); cows?.setLight(LIGHT[t].sprite); chickens?.setLight(LIGHT[t].sprite); }
   if (farmSound) farmSound.timeOfDay = t;
   if (world?.state.loaded) world.setTime(t); else if (world) world.state.time = t;
-  if (wAnimals) { wAnimals.dogs.setTime(t); wAnimals.cows.setLight(LIGHT[t].sprite); wAnimals.chickens.setLight(LIGHT[t].sprite); }
+  if (wAnimals) wAnimals.cows.setLight(LIGHT[t].sprite);
   chipText();
   document.body.dataset.time = t; wake();
 }
@@ -516,11 +516,12 @@ async function setView(mode) {
     try {
       await world.load((f) => { f = Math.min(0.99, Math.max(0, f)); $('#w-load b').textContent = Math.round(f * 100) + '%'; $('#w-load i').style.width = (f * 100) + '%'; });
       if (pano?.devices.length) world.addScreens(pano.devices);
-      // the dogs, cows and hens get their own copies in the 3D farm (same sprite sheets, already cached)
+      // the cows get their own copies in the 3D farm (same sprite sheets, already cached); the dogs and hens
+      // are real 3D models there (js/props3d.js), loaded by the world itself
       const g = new THREE.Group(); g.position.y = EYE_H; world.scene.add(g);
       const t = currentTime();
-      wAnimals = { dogs: createDogs({ scene: g, camera: world.camera, renderer, onChange: wake, sound, time: t }), cows: createCows({ scene: g, camera: world.camera, renderer, onChange: wake }), chickens: createChickens({ scene: g, camera: world.camera, renderer, onChange: wake }) };
-      wAnimals.cows.setLight(LIGHT[t].sprite); wAnimals.chickens.setLight(LIGHT[t].sprite);
+      wAnimals = { cows: createCows({ scene: g, camera: world.camera, renderer, onChange: wake }) };
+      wAnimals.cows.setLight(LIGHT[t].sprite);
     } catch (err) {
       console.warn('3D farm failed to load', err); wLoad.hidden = true; say('The 3D farm could not load. Staying in the 360 view.'); setView('hd'); return;
     }
