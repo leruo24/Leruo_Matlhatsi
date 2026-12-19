@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { createPanoView, homeView, PANO, PANO_DIR, TIMES, LIGHT, timeOfDay } from './pano-view.js';
-import { createDogs, VIEW, EYE_H } from './dogs.js';
+import { createDogs, VIEW, EYE_H, NavGrid } from './dogs.js';
 import { createCows } from './cows.js';
 import { createChickens } from './chickens.js';
 import { createIntro } from './vr-intro.js';
@@ -8,6 +8,8 @@ import { createRenderLoop } from './render-loop.js';
 import { spring, FrameBudget } from './motion.js';
 import { limitYaw, dragYaw, limitPitch, dragPitch, MAX_PITCH } from './yaw.js';
 import { createWorld3D } from './world3d.js';
+import { createRemote } from './fpv-remote.js';
+import { speedOf } from './drone-flight.js';
 
 const $ = (s) => document.querySelector(s);
 const canvas = $('#view'), status = $('#status'), screen = $('#screen'), device = $('#device');
@@ -94,6 +96,14 @@ function draw(dt, elapsed) {
     if (Math.abs(next - ratio) > .001) { ratio = next; renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, innerHeight); }
     pano?.setQuality?.(budget.lowGpu);
     world?.setQuality?.(budget.lowGpu);
+    if (fpv.full && world?.state.loaded) {
+      // flying from the drone: the farm from its camera, full screen
+      pano.update(animating() ? dt : 0, reduced.matches);
+      hideOtherDrone(true); world.state.still = !animating(); world.animate(animating() ? dt : 0);
+      world.renderView(droneCamera(innerWidth / innerHeight)); updateOsd();
+      if (farmSound) { farmSound.drone.near = 0.45; farmSound.drone.x = 835; farmSound.drone.speed = 40; }
+      reportPerf(elapsed); return true;
+    }
     if (world?.active) {
       renderer.info.reset(); world.state.still = !animating(); world.update(dt);
       // the animals and screens follow you: watched from the walk/fly camera, not the 360 camera
@@ -120,6 +130,7 @@ function draw(dt, elapsed) {
     if (farmSound) droneSound();
     placeDogCard();
     renderer.render(scene, camera);
+    if (!rc.hidden && world?.state.loaded && fpvScreen.classList.contains('live')) drawDroneCamera(dt);
     drawBubbles();
     reportPerf(elapsed);
   } else canvas.style.backgroundPosition = `${50 - yaw.x / Math.PI * 50}% ${50 + pitch.x / MAX_PITCH * 50}%`;
@@ -127,12 +138,12 @@ function draw(dt, elapsed) {
   if (nextReadout !== readout) { $('#readout').textContent = nextReadout; readout = nextReadout; }
   const settling = !!transition || Math.abs(yaw.x - yawTarget) > .0001 || Math.abs(yaw.v) > .0001 || Math.abs(pitch.x - pitchTarget) > .0001 || Math.abs(pitch.v) > .0001;
   // the dogs are always doing something (walking, or standing with the tail going)
-  return settling || (animating() && !!renderer && (dogs.ready || droneInView()));
+  return settling || !rc.hidden || (animating() && !!renderer && (dogs.ready || droneInView()));
 }
 
 // while you fly the drone, the view turns to keep it in sight
 function followDrone() {
-  if ($('#drone-panel').hidden || !pano.flight.manual) return;
+  if (rc.hidden || fpv.full || !pano.flight.manual) return;
   const p = pano.drone.position, len = p.length();
   const az = Math.atan2(-p.x, -p.z), el = Math.asin(p.y / len);
   const hfov = 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect);
@@ -304,7 +315,7 @@ canvas.addEventListener('dblclick', (e) => { if (world?.state.mode) return; cons
 for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(ev, () => { drag = null; });
 addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { if (!$('#bench-card').hidden) $('#bench-card').hidden = true; else if (!dogCard.hidden) closeDogCard(); else if (!dogPanel.hidden) closeDogPanel(); else if (!helpCard.hidden) toggleHelp(false); }
-  if (world?.state.mode || !$('#drone-panel').hidden || !dogPanel.hidden || transition || screen.open || ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
+  if (world?.state.mode || !rc.hidden || !dogPanel.hidden || transition || screen.open || ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
   const k = { ArrowLeft: () => turn(yawTarget + .15), ArrowRight: () => turn(yawTarget - .15), ArrowUp: () => tilt(pitchTarget + .15), ArrowDown: () => tilt(pitchTarget - .15), Home: centre, b: () => throwBall(), B: () => throwBall() }[e.key];
   if (k) { e.preventDefault(); k(); }
 });
@@ -370,31 +381,81 @@ $('#ball').onclick = () => throwBall();
 
 /* ---- scenery pause and the drone ---- */
 $('#pause').onclick = () => { paused = !paused; $('#pause').setAttribute('aria-pressed', String(paused)); $('#pause .label').textContent = paused ? 'Resume' : 'Pause'; say(paused ? 'Paused. Select Resume to start the scenery again.' : 'Resumed.'); wake(); };
-const panel = $('#drone-panel'), droneBtn = $('#drone-btn');
-// the 360 view lets the drone go all the way round (see drone-control.js WIDE_ZONE)
-panel.dataset.zone = 'wide';
-$('#drone-x').min = String(835 - 3141); $('#drone-x').max = String(835 + 3141);
-$('#drone-y').min = String(335 - 317); $('#drone-y').max = String(335 + 183);
-function syncFlight() {
-  if (!pano) return;
-  const f = pano.flight;
-  $('#drone-x').value = f.tx; $('#drone-y').value = 335 - f.ty; $('#drone-angle').value = f.angle * 180 / Math.PI;
-  $('#drone-auto').setAttribute('aria-pressed', String(!f.manual));
-  $('#drone-status').textContent = f.manual ? 'Manual flight. Let go of the sticks to hover.' : 'Autopilot. Move either stick to take control.';
+/* ---- the drone: its remote, the camera feed on the remote's screen, and flying from the drone ----
+   The drone flies in real 3D (js/drone-flight.js). Its camera feed is the Walk/Fly farm (the same Blender
+   scene as the 360 view) drawn from where the drone is, into the remote's screen; select the screen to fly
+   from the drone full screen. */
+const rc = $('#rc'), droneBtn = $('#drone-btn'), fpvScreen = $('#fpv-screen'), fpvWait = $('#fpv-wait'), hud = $('#fpv-hud');
+const fpv = { cam: null, full: false, osd: {}, manual: null };
+let groundAt = () => 0.4;
+// the ground under the drone (the walk map's heights), so it keeps clear of the slope up to the gravel
+fetch('assets/workshop-3d/nav.json').then((r) => r.json()).then((j) => {
+  const g = new NavGrid(j, 0); groundAt = (x, y) => g.groundAt(x, y); pano?.setGround(groundAt);
+}).catch(() => {});
+function syncRemote() {
+  if (!pano || pano.flight.manual === fpv.manual) return;
+  fpv.manual = pano.flight.manual;
+  $('#rc-auto').setAttribute('aria-pressed', String(!fpv.manual));
+  $('#rc-status').textContent = fpv.manual ? 'Flying by hand. Let go of the sticks to hover.' : 'Autopilot. Move a stick to take over.';
 }
-const closeFlight = () => { panel.hidden = true; droneBtn.setAttribute('aria-expanded', 'false'); };
-droneBtn.onclick = () => {
-  if (!panel.hidden) { closeFlight(); return; }
+function openRemote() {
   closeDogPanel(); closeDogCard();
-  pano?.pilot.take(); panel.hidden = false; droneBtn.setAttribute('aria-expanded', 'true'); syncFlight(); $('#flight-stick').focus();
+  pano?.pilot.take(); rc.hidden = false; droneBtn.setAttribute('aria-expanded', 'true'); syncRemote();
+  $('#stick-right').focus({ preventScroll: true });
   if (yawTarget || pitchTarget) centre();   // the drone flies over the farm, in front of you
-};
-$('#drone-close').onclick = () => { closeFlight(); droneBtn.focus(); };
-for (const id of ['#drone-x', '#drone-y', '#drone-angle']) $(id).addEventListener('input', () => {
-  pano?.pilot.set(Number($('#drone-x').value), 335 - Number($('#drone-y').value), Number($('#drone-angle').value)); syncFlight(); wake();
-});
-$('#drone-reset').onclick = () => { pano?.pilot.reset(); syncFlight(); wake(); };
-$('#drone-auto').onclick = () => { pano?.pilot.auto(); syncFlight(); wake(); };
+  startCamera(); wake();
+}
+function closeRemote() { if (fpv.full) leaveDrone(); rc.hidden = true; droneBtn.setAttribute('aria-expanded', 'false'); wake(); }
+droneBtn.onclick = () => { if (rc.hidden) openRemote(); else closeRemote(); };
+$('#rc-close').onclick = () => { closeRemote(); droneBtn.focus(); };
+$('#rc-home').onclick = () => { pano?.pilot.home(); syncRemote(); say('Flying home, over the front yard.'); wake(); };
+$('#rc-auto').onclick = () => { pano?.pilot.auto(); syncRemote(); wake(); };
+createRemote({ root: rc, left: $('#stick-left'), right: $('#stick-right'),
+  onInput: (a) => { pano?.pilot.input(a); syncRemote(); wake(); },
+  onEscape: () => { if (fpv.full) leaveDrone(); else { closeRemote(); droneBtn.focus(); } } });
+
+// the camera feed needs the 3D farm: it loads the first time the remote opens (or Walk/Fly does)
+function startCamera() {
+  if (world?.state.loaded) { cameraLive(); return; }
+  fpvScreen.classList.remove('live'); fpvWait.hidden = false;
+  const show = (f) => { fpvWait.querySelector('b').textContent = Math.round(f * 100) + '%'; };
+  worldWatchers.add(show); show(worldPct);
+  ensureWorld().then(cameraLive, () => { fpvWait.textContent = "The drone's camera isn't available on this device."; }).finally(() => worldWatchers.delete(show));
+}
+function cameraLive() { fpvScreen.classList.add('live'); fpvWait.hidden = true; wake(); }
+function droneCamera(aspect) {
+  if (!fpv.cam) { fpv.cam = new THREE.PerspectiveCamera(70, 1, 0.05, 30000); fpv.cam.rotation.order = 'YXZ'; }
+  const f = pano.flight, c = fpv.cam;
+  c.position.set(f.x, f.z - 0.1, -f.y);                       // the camera hangs under the body (farm: x, z up, -y)
+  c.rotation.set(-0.14 + f.pitch * 0.3, f.yaw, -f.roll * 0.15);   // on a gimbal: it keeps most of the tilt out
+  c.fov = fpv.full ? 80 : 68; c.aspect = aspect; c.updateProjectionMatrix();
+  return c;
+}
+function hideOtherDrone(hide) { const d = world?.props?.debug?.drone?.obj; if (d) d.visible = !hide; }
+function drawDroneCamera(dt) {
+  const r = fpvScreen.getBoundingClientRect(); if (r.width < 4 || r.height < 4) return;
+  hideOtherDrone(true); world.animate(animating() ? dt : 0);
+  const y = innerHeight - r.bottom;
+  renderer.setScissorTest(true); renderer.setViewport(r.left, y, r.width, r.height); renderer.setScissor(r.left, y, r.width, r.height);
+  world.renderView(droneCamera(r.width / r.height));
+  renderer.setScissorTest(false); renderer.setViewport(0, 0, innerWidth, innerHeight);
+  updateOsd();
+}
+function flyFromDrone() {
+  if (!world?.state.loaded || fpv.full) return;
+  fpv.full = true; document.body.classList.add('fpv'); hud.hidden = false; pano.pilot.take(); syncRemote();
+  say('Flying from the drone. Esc or Back to the remote returns.'); wake();
+}
+function leaveDrone() { fpv.full = false; document.body.classList.remove('fpv'); hud.hidden = true; resize(); wake(); }
+fpvScreen.onclick = flyFromDrone;
+fpvScreen.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flyFromDrone(); } });
+$('#fpv-exit').onclick = leaveDrone;
+// the on-screen display: flight mode, height above the ground, distance from you, speed
+function updateOsd() {
+  const f = pano.flight;
+  const v = { mode: f.manual ? 'Manual' : 'Autopilot', h: `H ${(f.z - groundAt(f.x, f.y)).toFixed(1)} m`, d: `D ${Math.round(Math.hypot(f.x, f.y))} m`, s: `${speedOf(f).toFixed(1)} m/s` };
+  for (const k in v) if (fpv.osd[k] !== v[k]) { fpv.osd[k] = v[k]; document.querySelectorAll(`[data-osd="${k}"]`).forEach((el) => { el.textContent = v[k]; }); }
+}
 
 /* ---- status messages: a short toast above the controls ---- */
 let sayTimer = 0;
@@ -509,6 +570,23 @@ const HINTS = {
   walk: coarse ? `Left stick to walk · drag to look · walk to the desk to ${phone ? 'open the tablet' : 'enter the computer'}` : 'Click to look with the mouse · WASD or arrows to walk · Shift to run · Esc frees the mouse',
   fly: coarse ? 'Left stick to fly · drag to look · arrows on the right to climb and dive' : 'Click to look with the mouse · WASD to fly · Space up, Q down · Shift for speed',
 };
+/** The 3D farm (Walk, Fly and the drone's camera all use it): created and loaded once, with one progress
+ *  figure that any waiting screen can show. */
+let worldPct = 0, worldReady = null;
+const worldWatchers = new Set();
+function ensureWorld() {
+  if (!world) { world = createWorld3D({ renderer, onChange: wake }); world.state.time = currentTime(); }
+  return worldReady ||= world.load((f) => { worldPct = Math.min(0.99, Math.max(0, f)); for (const w of worldWatchers) w(worldPct); }).then(() => {
+    worldPct = 1;
+    if (pano?.devices.length) world.addScreens(pano.devices);
+    // the cows get their own copies in the 3D farm (same sprite sheets, already cached); the dogs and hens
+    // are real 3D models there (js/props3d.js), loaded by the world itself
+    const g = new THREE.Group(); g.position.y = EYE_H; world.scene.add(g);
+    wAnimals = { cows: createCows({ scene: g, camera: world.camera, renderer, onChange: wake }) };
+    wAnimals.cows.setLight(LIGHT[currentTime()].sprite);
+    return world;
+  }).catch((e) => { worldReady = null; throw e; });
+}
 let viewMode = 'hd';
 async function setView(mode) {
   if (mode === viewMode && (mode === 'hd' || world?.active)) return;
@@ -520,26 +598,19 @@ async function setView(mode) {
     document.body.classList.remove('world', 'flying'); wUI.hidden = true; wUse.hidden = true;
     resize(); wake(); say('Back to the 360 view.'); return;
   }
-  closeDogCard(); closeDogPanel(); $('#bench-card').hidden = true;
-  if (!world) { world = createWorld3D({ renderer, onChange: wake }); world.state.time = currentTime(); }
+  closeDogCard(); closeDogPanel(); $('#bench-card').hidden = true; if (!rc.hidden) closeRemote();
   wUI.hidden = false;
-  if (!world.state.loaded) {
+  if (!world?.state.loaded) {
     wLoad.hidden = false; wHint.hidden = true;
-    try {
-      await world.load((f) => { f = Math.min(0.99, Math.max(0, f)); $('#w-load b').textContent = Math.round(f * 100) + '%'; $('#w-load i').style.transform = `scaleX(${f})`; });
-      if (pano?.devices.length) world.addScreens(pano.devices);
-      // the cows get their own copies in the 3D farm (same sprite sheets, already cached); the dogs and hens
-      // are real 3D models there (js/props3d.js), loaded by the world itself
-      const g = new THREE.Group(); g.position.y = EYE_H; world.scene.add(g);
-      const t = currentTime();
-      wAnimals = { cows: createCows({ scene: g, camera: world.camera, renderer, onChange: wake }) };
-      wAnimals.cows.setLight(LIGHT[t].sprite);
-    } catch (err) {
+    const show = (f) => { $('#w-load b').textContent = Math.round(f * 100) + '%'; $('#w-load i').style.transform = `scaleX(${f})`; };
+    worldWatchers.add(show); show(worldPct);
+    try { await ensureWorld(); } catch (err) {
       console.warn('3D farm failed to load', err); wLoad.hidden = true; say('The 3D farm could not load. Staying in the 360 view.'); setView('hd'); return;
-    }
+    } finally { worldWatchers.delete(show); }
     wLoad.hidden = true;
     if (viewMode !== mode) return;   // switched again while it loaded
   }
+  hideOtherDrone(false);
   world.resize(innerWidth, innerHeight);
   world.enter(mode, { yaw: home.yaw + yaw.x });
   document.body.classList.add('world'); document.body.classList.toggle('flying', mode === 'fly');

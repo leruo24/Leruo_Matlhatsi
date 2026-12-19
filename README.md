@@ -247,6 +247,13 @@ The old room modules (`js/room.js`, `js/room-seam.js`, `js/room-detail.js` and t
 - The desk laptop is redrawn (separate keycaps in a recessed well, speaker grilles, a bigger trackpad, a barrel hinge, a webcam, a power light). Its screen stays exactly where it was, so the live lock screen and "Use the computer" still line up.
 - The 360 view is unchanged: it's a pre-rendered image and these models aren't in it.
 
+### The drone: real 3D flight, a remote with a camera screen, and flying from the drone (19 December 2026)
+- The drone in the 360 view is the quadcopter model now (it replaces the small hand-built one), and it flies in real 3D over the farm (`js/drone-flight.js`): forward, back, sideways, up, down and turning, with momentum, braking to a hover when you let go. It keeps above the ground and the office roof, under 35 m, and within 45 m of the office. The autopilot wanders over the front yard; Home flies it back.
+- Fly drone opens a new remote (`#rc`, `js/fpv-remote.js`): two sticks laid out like a camera drone's remote (left: climb and turn; right: fly), Home and Autopilot buttons, and a phone screen on a clamp that shows the drone's camera live, with its height, distance and speed. Keys: W A S D fly, arrow keys climb and turn, Q and E turn, Shift goes faster, Esc closes.
+- Select the screen to fly from the drone full screen; the sticks stay at the bottom, and Esc or Back to the remote returns.
+- The camera feed is the Walk/Fly farm (the same Blender scene as the 360 view) drawn from where the drone is, into the remote's screen. The farm loads the first time the remote opens (with a progress figure on the screen), or when Walk or Fly does; they share it.
+- The photo version keeps its own remote (`js/drone-remote.js`), unchanged.
+
 ### Asset sources and licences
 
 - `assets/workshop-3d/`: rendered from the Blender scene in `blender/`. The models and textures in that scene, with their sources and licences, are listed in `blender/README.md`.

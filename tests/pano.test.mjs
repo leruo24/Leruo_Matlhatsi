@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { dirToUv, photoDir, droneDir, homeView, PANO, AUTOPILOT_ZONE, decodeDepth, SCREEN_DEVICES, TIMES, LIGHT, timeOfDay } from '../js/pano-view.js';
-import { constrainWide, WIDE_ZONE } from '../js/drone-control.js';
+import { dirToUv, photoDir, farmToPano, homeView, PANO, decodeDepth, SCREEN_DEVICES, TIMES, LIGHT, timeOfDay } from '../js/pano-view.js';
+import { AUTOPILOT, HOME } from '../js/drone-flight.js';
 import { existsSync, readFileSync } from 'node:fs';
 const SCREENS = JSON.parse(readFileSync(new URL('../assets/workshop-3d/screens.json', import.meta.url), 'utf8'));
 
@@ -59,15 +59,12 @@ test('monitor, laptop and tablet: in front of the eye, facing it, fully in the h
   assert.ok(Math.abs(w('tablet') - 0.136) < 0.01 && Math.abs(h('tablet') - 0.217) < 0.01, 'tablet is portrait');
 });
 
-test('the autopilot keeps the drone in the home view; the remote can take it all the way round', () => {
-  const cam = homeCamera(1670 / 942);
-  for (const x of [AUTOPILOT_ZONE.left, AUTOPILOT_ZONE.right]) for (const y of [AUTOPILOT_ZONE.top, AUTOPILOT_ZONE.bottom]) {
-    assert.ok(onScreen(cam, droneDir(x, y).multiplyScalar(12).toArray()), `drone at ${x},${y}`);
+test('the autopilot keeps the drone in the home view', () => {
+  const cam = homeCamera(1670 / 942), g = 0.5;   // the yard is about half a metre above the office floor
+  for (const x of [AUTOPILOT.x0, AUTOPILOT.x1]) for (const y of [AUTOPILOT.y0, AUTOPILOT.y1]) for (const z of [AUTOPILOT.z0, AUTOPILOT.z1]) {
+    assert.ok(onScreen(cam, farmToPano(x, y, g + z).toArray()), `drone at ${x}, ${y}, ${z} m up`);
   }
-  const back = droneDir(WIDE_ZONE.right, 200); assert.ok(back.z > 0.99 * Math.cos(Math.asin(back.y)), 'right edge of the zone is straight behind');
-  const low = droneDir(835, WIDE_ZONE.bottom), high = droneDir(835, WIDE_ZONE.top);
-  near(THREE.MathUtils.radToDeg(Math.asin(low.y)), 50 / 1000 * 180 / Math.PI, 1e-6); assert.ok(high.y > low.y);
-  assert.deepEqual(constrainWide(99999, -99999, 9), { x: WIDE_ZONE.right, y: WIDE_ZONE.top, angle: Math.PI / 4 });
+  assert.ok(onScreen(cam, farmToPano(HOME.x, HOME.y, g + HOME.z).toArray()), 'and at home');
 });
 
 test('depth decoding: 16 bits, logarithmic between 0.2 m and 30 km, white is sky', () => {

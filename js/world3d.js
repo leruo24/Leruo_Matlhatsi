@@ -141,7 +141,7 @@ export function createWorld3D({ renderer, onChange = () => {} }) {
 
   /* ---- modes ---- */
   function enter(mode, { yaw = 0 } = {}) {
-    const from = state.mode;
+    const from = state.mode; viewArea = 0;
     state.mode = mode;
     if (mode === 'walk') {
       // land where you were flying if that's inside the walkable area, otherwise start where the 360 view was taken
@@ -262,16 +262,27 @@ export function createWorld3D({ renderer, onChange = () => {} }) {
     return moving;
   }
 
-  function render() {
+  function render(cam = camera) {
     const tm = renderer.toneMapping, ex = renderer.toneMappingExposure, sh = renderer.shadowMap.enabled, st = renderer.shadowMap.type;
     renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = LIGHTS[state.time].exposure;
     renderer.shadowMap.enabled = true;
     if (st !== shadowType) renderer.shadowMap.type = shadowType;
-    renderer.render(scene, camera);
+    renderer.render(scene, cam);
     renderer.toneMapping = tm; renderer.toneMappingExposure = ex; renderer.shadowMap.enabled = sh;
   }
+  /** Draw the farm from another camera (the drone's), with the sun's shadows centred on it. */
+  let viewArea = 0;
+  function renderView(cam) {
+    if (!state.loaded) return;
+    if (!state.mode && viewArea !== 60) { shadowArea(60); viewArea = 60; }
+    sun.position.copy(cam.position).addScaledVector(dirFrom(LIGHTS[state.time].az, LIGHTS[state.time].el, _sunDir), 500);
+    sun.target.position.copy(cam.position); sun.target.updateMatrixWorld();
+    render(cam);
+  }
+  /** Keep the yard alive (hens, dogs, the other drone) when it's seen from the drone rather than walked. */
+  function animate(dt) { props?.update(dt, null, state.still); }
   function resize(w, h) { camera.aspect = w / h; camera.updateProjectionMatrix(); }
 
-  return { state, input, load, enter, exit, setTime, setQuality, update, render, resize, key, look, camera, scene, addScreens, pick,
+  return { state, input, load, enter, exit, setTime, setQuality, update, render, renderView, animate, resize, key, look, camera, scene, addScreens, pick,
     get active() { return !!state.mode && state.loaded; }, get props() { return props; } };
 }

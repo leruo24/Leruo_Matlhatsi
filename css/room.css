@@ -188,3 +188,66 @@ footer>.primary{display:flex;flex-direction:column;justify-content:center;align-
   .side-panel{bottom:158px;max-height:calc(100dvh - 330px)}
   #screen[data-kind=tablet]{padding-top:52px}
 }
+/* ---- the drone remote (index.html #rc): a camera drone's remote with its phone screen on a clamp ----
+   The screen's middle is a window: the page draws the drone's camera into the canvas behind it. */
+#rc{position:fixed;right:24px;bottom:96px;z-index:6;width:min(430px,calc(100vw - 32px));display:flex;flex-direction:column;align-items:stretch;color:#e9ecef;font:14px/1.4 system-ui,sans-serif}
+#rc[hidden]{display:none}
+.rc-mount{position:relative;border-radius:18px;border:10px solid #121315;outline:1px solid #2c2f33;box-shadow:0 14px 40px #000a}   /* a bezel, not a fill: the screen inside shows the canvas */
+.rc-mount::before,.rc-mount::after{content:"";position:absolute;top:14px;bottom:14px;width:6px;border-radius:3px;background:#24272b}
+.rc-mount::before{left:-15px}.rc-mount::after{right:-15px}
+.rc-clamp{position:absolute;left:50%;bottom:-32px;width:72px;height:24px;transform:translateX(-50%);background:linear-gradient(#1c1e21,#131416);border-radius:0 0 8px 8px}
+.rc-screen{position:relative;aspect-ratio:16/9;border-radius:8px;background:#050607;overflow:hidden;cursor:pointer;outline-offset:3px}
+.rc-screen.live{background:transparent;box-shadow:inset 0 0 0 1px #ffffff1a}
+.rc-screen:focus-visible{outline:3px solid #d2e3b3}
+.rc-wait{position:absolute;inset:0;display:grid;place-content:center;margin:0;padding:0 16px;text-align:center;color:#c7ccd1;font-size:13px}
+.rc-wait[hidden]{display:none}
+.rc-wait b{font-variant-numeric:tabular-nums;color:#e9ecef;margin-left:4px}
+.rc-osd{position:absolute;left:8px;right:8px;top:7px;display:flex;gap:10px;align-items:center;white-space:nowrap;font:600 11px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums;color:#fff;text-shadow:0 1px 2px #000,0 0 6px #000a;pointer-events:none}
+.rc-osd .osd-mode{padding:3px 7px;border-radius:999px;background:#000000a0;text-shadow:none}
+.rc-hint{position:absolute;right:8px;bottom:8px;display:flex;align-items:center;gap:6px;padding:6px 10px;border-radius:999px;background:#000000b0;color:#fff;font-size:12px;pointer-events:none;transition:background-color .2s var(--ease-out,ease)}
+.rc-hint .ico{width:14px;height:14px}
+@media(hover:hover) and (pointer:fine){.rc-screen.live:hover .rc-hint{background:#d8f0dc;color:#14241b}}
+.rc-screen:not(.live) .rc-hint,.rc-screen:not(.live) .rc-osd{display:none}
+.rc-body{position:relative;margin-top:22px;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;padding:18px 18px 14px;border-radius:30px 30px 48px 48px;background:linear-gradient(180deg,#3b3e43,#2a2c30 60%,#232528);border:1px solid #4a4e54;box-shadow:inset 0 1px 0 #ffffff24,0 18px 40px #0009}
+.rc-side{display:flex;flex-direction:column;align-items:center}
+#rc .rc-stick{position:relative;display:grid;place-items:center;width:104px;height:104px;min-height:0;padding:0;border-radius:50%;border:1px solid #4d5157;background:radial-gradient(circle,#17181a 0 50%,#2b2d31 51% 63%,#141517 64%);box-shadow:inset 0 6px 14px #000b,0 1px 0 #ffffff1c;touch-action:none;user-select:none;cursor:grab}
+#rc .rc-stick:active{cursor:grabbing;transform:none}
+#rc .rc-stick:focus-visible{outline:3px solid #d2e3b3;outline-offset:3px}
+.rc-thumb{width:40px;height:40px;border-radius:50%;background:radial-gradient(circle at 40% 30%,#72777e,#2b2d31 72%);box-shadow:0 6px 10px #000c,inset 0 0 0 4px #35383d;pointer-events:none}
+.rc-label{margin-top:8px;font-size:12px;color:#c9cdd2;text-align:center}
+.rc-centre{display:flex;flex-direction:column;align-items:center;gap:8px}
+.rc-leds{display:flex;gap:5px;margin-bottom:2px}.rc-leds i{width:6px;height:6px;border-radius:50%;background:#7ddc8c;box-shadow:0 0 6px #7ddc8c99}
+#rc .rc-key{display:flex;align-items:center;gap:6px;min-height:44px;padding:6px 12px;border-radius:12px;border:1px solid #4d5157;background:#202225;color:#e9ecef;font-size:13px}
+#rc .rc-key .ico{width:16px;height:16px}
+#rc .rc-key[aria-pressed=true]{background:#d8f0dc;color:#14241b;border-color:#d8f0dc}
+@media(hover:hover) and (pointer:fine){#rc .rc-key:hover{background:#2c2f33}#rc .rc-key[aria-pressed=true]:hover{background:#c9e7cf}}
+#rc .rc-close{position:absolute;top:-14px;right:-12px;z-index:1;display:grid;place-items:center;width:44px;height:44px;min-height:0;padding:0;border-radius:50%;background:#202225;border:1px solid #4d5157;box-shadow:0 6px 16px #0008}
+#rc .rc-close .ico{width:18px;height:18px}
+.rc-help,.rc-status{margin:8px 0 0;padding:6px 12px;border-radius:10px;background:#1c1e21e6;color:#c9cdd2;font-size:12px;text-align:center}
+.rc-status{margin-top:4px;color:#b9e3c0}.rc-status:empty{display:none}
+.rc-touch{display:none}@media(pointer:coarse){.rc-keys{display:none}.rc-touch{display:inline}}
+body.fpv .toast{bottom:auto;top:76px}@media(max-width:650px){body.fpv .toast{top:96px}}
+body.world #rc{display:none!important}
+/* flying from the drone: the camera fills the screen; the remote's sticks stay at the bottom */
+.fpv-hud{position:fixed;inset:0;z-index:5;pointer-events:none}
+.fpv-hud[hidden]{display:none}
+.fpv-hud .rc-osd{left:50%;right:auto;top:18px;transform:translateX(-50%);gap:16px;font-size:14px}
+.fpv-hud .rc-osd .osd-mode{padding:5px 10px}
+.fpv-hud::after{content:"";position:absolute;left:50%;top:50%;width:26px;height:26px;margin:-13px 0 0 -13px;border:1.5px solid #ffffffb0;border-radius:50%;box-shadow:0 0 4px #0008}
+#fpv-hud .fpv-exit{position:absolute;top:14px;left:16px;display:flex;align-items:center;gap:6px;pointer-events:auto;background:#121315d9;border-color:#4d5157;border-radius:999px}
+#fpv-hud .fpv-exit .ico{width:18px;height:18px}
+body.fpv header,body.fpv footer,body.fpv .help-btn,body.fpv .photo-link,body.fpv #w-ui{display:none!important}
+body.fpv #rc{left:50%;right:auto;bottom:14px;transform:translateX(-50%);width:min(520px,calc(100vw - 24px))}
+body.fpv .rc-mount,body.fpv #rc .rc-close{display:none}
+body.fpv .rc-body{margin-top:0;background:linear-gradient(180deg,#3b3e43d9,#232528e6)}
+@media(max-width:650px){
+  #rc{left:8px;right:8px;bottom:8px;width:auto}
+  #rc .rc-stick{width:92px;height:92px}.rc-thumb{width:36px;height:36px}
+  .rc-body{padding:14px 12px 10px;gap:4px}
+  #rc .rc-key{padding:6px 9px;font-size:12px}
+  #rc .rc-close{right:-4px}
+  body.fpv #rc{width:calc(100vw - 16px);bottom:8px}
+  .fpv-hud .rc-osd{top:64px;font-size:12px;gap:10px}
+}
+@media(max-height:560px){#rc{bottom:8px}.rc-help{display:none}#rc .rc-stick{width:80px;height:80px}.rc-mount{border-width:6px}}
+@media(prefers-reduced-motion:reduce){.rc-hint{transition:none}}

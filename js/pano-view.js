@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { drawLockScreen, PHOTO } from './photo-layer.js';
-import { constrainWide } from './drone-control.js';
-import { spring, blend } from './motion.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { createFlight, stepFlight, takeControl, autopilot, sendHome } from './drone-flight.js';
+import { blend } from './motion.js';
 
 /**
  * The look-around workshop: a 360-degree render of the Blender scene (blender/), seen from the
@@ -59,14 +61,10 @@ export function dirToUv(x, y, z) {
 export const DEPTH = Object.freeze({ file: 'depth.webp', top: 40 * Math.PI / 180, near: 0.2, far: 30000 });
 export function decodeDepth(r, g) { const t = (r * 256 + g) / 65535; return t >= 0.99999 ? Infinity : DEPTH.near * Math.pow(DEPTH.far / DEPTH.near, t); }
 
-/** Drone flight coordinates -> direction. x, y are the remote's units (photo pixels at the centre of
- * the view): 1000 units = 1 radian of azimuth / elevation, so the drone can circle the whole sky. */
-export function droneDir(x, y, out = new THREE.Vector3()) {
-  const az = (x - PHOTO.CX) / PHOTO.F, el = (PHOTO.YH - y) / PHOTO.F;
-  return out.set(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el));
-}
-// where the autopilot wanders: the sky in front of the workshop
-export const AUTOPILOT_ZONE = Object.freeze({ left: 330, right: 1480, top: 120, bottom: 260 });
+/** A point in the farm (Blender metres: x east, y north, z up) as seen from the 360 eye, which stands at the
+ * origin 1.6 m up. Three.js: y up, -z north. */
+export const EYE_Z = 1.6;
+export function farmToPano(x, y, z, out = new THREE.Vector3()) { return out.set(x, z - EYE_Z, -y); }
 
 /** Photo pixel (approved image, y down) -> direction from the eye. The Blender front camera matches it. */
 export function photoDir(px, py) {
@@ -241,11 +239,28 @@ export function createPanoView({ scene, loader, renderer, camera, onChange = () 
     }
   }
 
-  // the drone: same remote and autopilot as the main experience, but free to circle the whole
-  // workshop 12 m out. The depth map hides it behind the walls, roof and tree trunks; through the
-  // back window you can still see it.
-  const DRONE_D = 12.0;
-  const drone = buildDrone(); drone.renderOrder = 2; scene.add(drone);
+  // the drone: a real quadcopter model, flown in real 3D (js/drone-flight.js) by its autopilot or the remote.
+  // The depth map hides it behind the walls, roof and trees; through the windows you still see it.
+  // Drawn a little larger than life (DRONE_SCALE) so it reads at a distance.
+  const DRONE_SCALE = 1.35;
+  const drone = new THREE.Group(); drone.renderOrder = 2; drone.rotation.order = 'YXZ'; scene.add(drone);
+  const placeholder = buildDrone(); placeholder.scale.setScalar(2.4); drone.add(placeholder);
+  drone.userData = { rotors: placeholder.userData.rotors, lights: placeholder.userData.lights, spin: 60 };
+  new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync('assets/world/props/drone.glb').then((g) => {
+    const model = g.scene; model.rotation.y = Math.PI;              // its camera faces +Z; the flight's front is -Z
+    model.scale.setScalar(DRONE_SCALE);
+    const rotors = [], lights = [];
+    model.traverse((o) => { if (/prop/i.test(o.name)) { o.userData.spin = rotors.length % 3 === 0 ? 1 : -1; rotors.push(o); } });
+    // navigation lights at the motors (lit in the dark): white at the front, green right, red left
+    for (const r of rotors) {
+      const p = r.position, front = p.z > 0, right = p.x < 0;
+      const led = new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 6), new THREE.MeshBasicMaterial({ color: front ? 0xffffff : right ? 0x33ff55 : 0xff3322 }));
+      led.position.set(p.x, p.y - 0.05, p.z); model.add(led); lights.push(led);
+    }
+    drone.remove(placeholder); drone.add(model);
+    drone.userData = { rotors, lights, spin: 55 };
+    applyLight(); onChange();
+  }).catch((e) => console.warn('drone model unavailable, keeping the simple one', e));
   // light for the live 3D things, matched to the render's sun and sky for the current set
   const sun = new THREE.DirectionalLight(0xffffff, 2); const hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 1);
   scene.add(sun, hemi);
@@ -258,30 +273,13 @@ export function createPanoView({ scene, loader, renderer, camera, onChange = () 
     birds.group.visible = L.birds;
   }
   applyLight();
-  const flight = { x: 1035, y: 173, tx: 1035, ty: 173, vx: 0, vy: 0, tilt: 0, next: 0, manual: false, angle: 0, rotation: 0 };
-  const sx = { x: 1035, v: 0 }, sy = { x: 173, v: 0 };
-  const _droneDir = new THREE.Vector3();
-  const rand = (a, b) => a + Math.random() * (b - a);
+  const flight = createFlight();
+  let ground = () => 0.4;                 // until the walk map is known (setGround)
   function updateDrone(dt, t, reduced) {
-    const d = flight;
-    if (!d.manual && t > d.next) { d.tx = rand(AUTOPILOT_ZONE.left, AUTOPILOT_ZONE.right); d.ty = rand(AUTOPILOT_ZONE.top, AUTOPILOT_ZONE.bottom); d.next = t + rand(4, 9); }
-    const b = constrainWide(d.tx, d.ty, d.angle); d.tx = b.x; d.ty = b.y; d.angle = b.angle;
-    if (reduced) { d.x = d.tx; d.y = d.ty; d.vx = d.vy = 0; d.rotation = d.angle; }
-    else {
-      sx.x = d.x; sx.v = d.vx; sy.x = d.y; sy.v = d.vy;
-      const k = d.manual ? 3.2 : 0.8;
-      d.x = spring(sx, d.tx, k, dt); d.vx = sx.v; d.y = spring(sy, d.ty, k * 1.1, dt); d.vy = sy.v;
-      d.tilt += (-d.vx * 0.004 - d.tilt) * blend(3, dt);
-      d.rotation += (d.angle - d.rotation) * blend(5, dt);
-    }
-    const dir = droneDir(d.x, d.y + (reduced ? 0 : Math.sin(t * 1.9) * 1.2), _droneDir);
-    drone.position.copy(dir).multiplyScalar(DRONE_D);
-    drone.lookAt(0, 0, 0);
-    drone.rotateZ(d.rotation + d.tilt);
-    drone.rotateX(0.32 + Math.max(-0.2, Math.min(0.2, d.vy * 0.002)));   // seen a little from above, nose dipping as it climbs
-    const scale = Math.min(1.1, 0.75 + (d.y - 120) / 95 * 0.35);
-    drone.scale.setScalar(scale * 2.4);
-    for (const r of drone.userData.rotors) r.rotation.y += dt * (reduced ? 0 : 60) * r.userData.spin;
+    stepFlight(flight, reduced && !flight.manual ? 0 : dt, { ground });
+    farmToPano(flight.x, flight.y, flight.z + (reduced ? 0 : Math.sin(t * 1.9) * 0.04), drone.position);
+    drone.rotation.set(flight.pitch, flight.yaw, -flight.roll);
+    for (const r of drone.userData.rotors) r.rotation.y += dt * (reduced ? 0 : drone.userData.spin) * (r.userData.spin || 1);
   }
   updateDrone(0, 0, true);
 
@@ -306,11 +304,14 @@ export function createPanoView({ scene, loader, renderer, camera, onChange = () 
       updateScreens();
     },
     pilot: {
-      set(x, y, angleDeg) { const f = constrainWide(x, y, angleDeg * Math.PI / 180); Object.assign(flight, { manual: true, tx: f.x, ty: f.y, angle: f.angle }); },
-      reset() { Object.assign(flight, { manual: true, tx: 1035, ty: 173, angle: 0 }); },
-      auto() { Object.assign(flight, { manual: false, angle: 0, next: -1 }); },
-      take() { Object.assign(flight, { manual: true, tx: flight.x, ty: flight.y }); },
+      /** stick input: fwd, side, lift, turn in -1..1, fast */
+      input(i) { if (!flight.manual) takeControl(flight); flight.input = i; },
+      take() { takeControl(flight); },
+      home() { sendHome(flight); },
+      auto() { autopilot(flight); },
     },
+    /** the terrain height under a point, for the drone to keep clear of */
+    setGround(fn) { ground = fn; },
   };
 }
 

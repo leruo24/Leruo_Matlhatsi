@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231f5c43'/%3E%3Cpath d='M16 6c-5 4-7 9-5 14 1 3 3 5 5 6 2-1 4-3 5-6 2-5 0-10-5-14z' fill='%239be37d'/%3E%3C/svg%3E" /><meta name="viewport" content="width=device-width,initial-scale=1"><title>Leruo Matlhatsi · Personal Portfolio</title>
 <script type="importmap">{"imports":{"three":"./vendor/three/three.module.min.js","three/addons/":"./vendor/three/addons/"}}</script>
-<link rel="stylesheet" href="css/room.css?v=202612192322"><link rel="stylesheet" href="css/drone-remote.css?v=202612192322"></head><body>
+<link rel="stylesheet" href="css/room.css?v=202612192333"><link rel="stylesheet" href="css/drone-remote.css?v=202612192333"></head><body>
 <section id="vr" aria-label="Intro">
 <canvas class="vr-shot vr-office" role="img" aria-label="A busy black-and-white office with a VR headset on the desk."></canvas>
 <img class="vr-shot vr-hands" src="assets/intro-headset.jpg" alt="" aria-hidden="true" />
@@ -44,7 +44,7 @@
 <dt>Open tablet</dt><dd>On a phone, Open tablet (or the old tablet on the desk) shows the same portfolio, sized for a small screen.</dd>
 <dt>Walk a dog</dt><dd>Select a dog to call it over or walk it. Walk a dog gives you a stick (or WASD) to steer it anywhere it can go.</dd>
 <dt>Throw ball</dt><dd>Select Throw ball, press B, or double-click the floor. The first dog there brings it back.</dd>
-<dt>Fly drone</dt><dd>Fly it all round the workshop. The view follows it.</dd>
+<dt>Fly drone</dt><dd>Opens the drone's remote. The screen on top shows what the drone's camera sees; select it to fly from the drone, full screen. W A S D fly, the arrow keys climb and turn, Shift goes faster, Esc comes back. On a phone, drag the sticks.</dd>
 <dt>Out on the farm</dt><dd>The cows graze in their pen right outside the left window, hens peck around the coop behind the office, and birds wheel overhead.</dd>
 <dt>The bench</dt><dd>Select the ESP32 bench, right of the desk, to see what's on it.</dd>
 <dt>Sound</dt><dd>Sound on, at the top right, or the M key turns sound off and on at any time.</dd>
@@ -52,19 +52,25 @@
 <dt>Credits</dt><dd>The racing car in Walk and Fly is based on a model by Dil Afroze Ahmad. The dogs, hens, pickup, red fastback and drone are free models used with their creators' permission.</dd>
 </dl>
 </section>
-<section id="drone-panel" class="side-panel" aria-label="Drone controls" hidden>
-<div class="drone-heading"><strong>Fly drone</strong><button id="drone-close" class="icon-btn" aria-label="Close Fly drone" title="Close"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
-<p>Fly it anywhere around the workshop. The view turns to follow it.</p>
-<div class="remote-sticks">
-<div><button class="remote-stick" id="flight-stick" aria-label="Flight stick. Use arrow keys or W A S D to move across the sky." aria-describedby="remote-help"><span class="stick-cross">+</span><span class="stick-thumb"></span></button><span class="stick-label">POSITION / ALTITUDE</span></div>
-<div class="remote-link" aria-hidden="true"><span>●</span><small>LINK</small></div>
-<div><button class="remote-stick" id="bank-stick" aria-label="Bank stick. Use Q and E to bank the drone." aria-describedby="remote-help"><span class="stick-cross">↔</span><span class="stick-thumb"></span></button><span class="stick-label">BANK</span></div>
-</div><p id="remote-help">Drag the sticks, or use the arrow keys or WASD to fly and Q or E to bank. Let go to hover. Esc closes.</p>
-<div hidden aria-hidden="true"><label>Left / right<input id="drone-x" type="range" min="760" max="1420" value="1035" step="1"></label>
-<label>Altitude<input id="drone-y" type="range" min="120" max="215" value="162" step="1"></label>
-<label>Rotate / bank<input id="drone-angle" type="range" min="-45" max="45" value="0" step="1"></label>
-</div><div class="drone-actions"><button id="drone-reset">Centre drone</button><button id="drone-auto" aria-pressed="false">Resume autopilot</button></div>
-<p id="drone-status" role="status">Manual flight · release the sticks to hover.</p>
+<section id="rc" class="rc" aria-label="Drone remote" hidden>
+<div class="rc-mount"><div class="rc-clamp" aria-hidden="true"></div>
+<div id="fpv-screen" class="rc-screen" role="button" tabindex="0" aria-label="The drone's camera. Select to fly from the drone." aria-describedby="fpv-wait">
+<div class="rc-osd" aria-hidden="true"><span class="osd-mode" data-osd="mode">Autopilot</span><span data-osd="h">H 0.0 m</span><span data-osd="d">D 0 m</span><span data-osd="s">0.0 m/s</span></div>
+<p id="fpv-wait" class="rc-wait">Connecting to the drone's camera <b>0%</b></p>
+<span class="rc-hint"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>Fly from the drone</span>
+</div></div>
+<div class="rc-body">
+<button id="rc-close" class="rc-close" aria-label="Close the drone remote" title="Close (Esc)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+<div class="rc-side"><button class="rc-stick" id="stick-left" aria-label="Left stick: climb, descend and turn. Keys: arrow up and down to climb, arrow left and right or Q and E to turn." aria-describedby="rc-help"><span class="rc-thumb"></span></button><span class="rc-label">Climb and turn</span></div>
+<div class="rc-centre"><div class="rc-leds" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+<button id="rc-home" class="rc-key"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11l8-7 8 7"/><path d="M6 10v10h12V10"/></svg><span>Home</span></button>
+<button id="rc-auto" class="rc-key" aria-pressed="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17c2-8 12-8 14 0"/><circle cx="5" cy="17" r="2"/><circle cx="19" cy="17" r="2"/></svg><span>Autopilot</span></button></div>
+<div class="rc-side"><button class="rc-stick" id="stick-right" aria-label="Right stick: fly forward, back and sideways. Keys: W, A, S and D." aria-describedby="rc-help"><span class="rc-thumb"></span></button><span class="rc-label">Fly</span></div>
+</div>
+<p id="rc-help" class="rc-help"><span class="rc-keys">W A S D fly, arrow keys climb and turn, Shift goes faster. Let go to hover. Esc closes.</span><span class="rc-touch">Drag the sticks to fly. Let go to hover. Tap the screen to fly from the drone.</span></p>
+<p id="rc-status" class="rc-status" role="status"></p>
 </section>
+<div id="fpv-hud" class="fpv-hud" hidden><div class="rc-osd"><span class="osd-mode" data-osd="mode">Manual</span><span data-osd="h">H 0.0 m</span><span data-osd="d">D 0 m</span><span data-osd="s">0.0 m/s</span></div>
+<button id="fpv-exit" class="fpv-exit"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>Back to the remote</button></div>
 <dialog id="screen"><button id="exit">Leave computer</button><iframe title="Portfolio device" id="device"></iframe></dialog>
-<script type="module" src="js/look-around.js?v=202612192322"></script><script type="module" src="js/drone-remote.js?v=202612192322"></script></body></html>
+<script type="module" src="js/look-around.js?v=202612192333"></script></body></html>
