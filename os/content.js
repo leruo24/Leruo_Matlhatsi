@@ -30,14 +30,13 @@ window.PORTFOLIO = {
   help: {
     title: "Welcome to my workshop",
     steps: [
-      ["Put on the headset.", "You start in an ordinary office. Put on the headset (or skip the intro) to step into my world."],
-      ["Look around.", "Move your mouse (or drag on a phone) and the room shifts in 3D. Everything here is part of my world: the Land Cruiser, the cars in the garage, my three dogs, the pond, the farm, the drone and the bench."],
-      ["Take a seat.", "Click the computer on the desk (or the Take a seat button) and you'll sit down at the desk."],
-      ["Jump into the PC.", "Click the screen to log in to LeruOS."],
-      ["Explore the computer.", "Double-click icons on the desktop. Portfolio has my projects, experience and contact details, Resume is my CV, and Overland Run is a little 4x4 game. The start button has everything too."],
-      ["Head back.", "Press Esc or use Back to the workshop to stand up, and Esc again to step away from the desk."],
+      ["Put on the headset.", "You start in an ordinary office. Put on the headset, or skip the intro, to step into my world."],
+      ["Look around.", "Drag, or use the arrow keys, to look around. Everything here is part of my world: the Land Cruiser, the cars in the garage, my three dogs, the pond, the farm, the drone and the bench. View switches between 360 view, Walk and Fly."],
+      ["Enter the computer.", "Select Enter computer, or the monitor on the desk, to open LeruOS. On a phone, Open tablet shows the same portfolio."],
+      ["Explore the computer.", "Double-click icons on the desktop. Portfolio has my projects, experience and contact details, Resume is my CV, and Overland Run is a little 4x4 game. Start has everything too."],
+      ["Head back.", "Press Esc or select Leave computer to go back to the farm."],
     ],
-    tips: ["Turn the sound on for the pond, birds and cows.", "Open CV (top right) takes you straight to my CV."],
+    tips: ["Turn the sound on for the pond, birds and cows.", "Help, at the top right of the farm, explains every control."],
   },
 
   contact: {
@@ -47,7 +46,7 @@ window.PORTFOLIO = {
   },
 
   about: [
-    "I'm a final-year Bachelor of Social Science student at the University of Cape Town, majoring in Information Systems, Politics and Industrial Sociology. Born and raised in Johannesburg.",
+    "I've completed a Bachelor of Social Science at the University of Cape Town, majoring in Information Systems, Politics and Industrial Sociology, and graduate in 2027. Born and raised in Johannesburg.",
     "My father worked in agriculture in the North West, which is where my interest in agritech started. I care about technology that solves real problems on the ground.",
     "I like owning a system end to end: the hardware on the bench, the database and API in the middle, and the app a real person taps on. I enjoy the business side just as much: mapping how work flows, understanding stakeholders and making the case for a better way.",
     "I'm open to roles in Johannesburg, Cape Town, remote, or wherever the work needs me.",
@@ -130,7 +129,7 @@ window.PORTFOLIO = {
     {
       degree: "Bachelor of Social Science: Information Systems, Politics & Industrial Sociology",
       org: "University of Cape Town",
-      dates: "Feb 2023 to present (final year)",
+      dates: "Feb 2023 to 2026 (completed, graduating 2027)",
       points: [
         "Systems development in ASP.NET Core, business process management and enterprise systems (BPMN, SAP S/4HANA), and a final-year team project for a real sponsor.",
       ],
@@ -144,7 +143,7 @@ window.PORTFOLIO = {
   ],
 
   awards: [
-    "2nd place, 2026 UCT Business Process Management group project (award sponsored by K5 Business)",
+    "2nd place, 2026 UCT BPM group project, sponsored by K5 Business",
     "Top 13 finalist, Discovery GradHack 2026",
     "UCT Plus Bronze Award: 35+ hours of mentoring (2024)",
     "Best Stage Manager, Gauteng Regional Amateur Dramatic Series (GRADS), 2022",
@@ -195,7 +194,7 @@ window.PORTFOLIO = {
       year: "2026",
       tags: ["BPMN", "ARIS", "Process redesign", "Stakeholder interviews"],
       summary:
-        "A team consulting project for a real client in insurance: we analysed an existing business process and proposed a redesign. Our team placed 2nd in the 2026 UCT BPM group project (award sponsored by K5 Business). Client details are confidential.",
+        "A team consulting project for a real client in insurance: we analysed an existing business process and proposed a redesign. Result: 2nd place, 2026 UCT BPM group project, sponsored by K5 Business. Client details are confidential.",
       role: "Process modelling (BPMN sub-processes and the to-be model) and analysis.",
       points: [],
       links: [],

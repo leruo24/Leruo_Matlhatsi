@@ -1,6 +1,6 @@
 #drone-panel{top:auto;bottom:100px;right:24px;width:min(400px,calc(100vw - 32px));padding:18px 22px;border-radius:26px 26px 40px 40px;border:1px solid #667066;background:linear-gradient(145deg,#303832f7,#111a16fa);box-shadow:inset 0 1px 1px #ffffff24,0 16px 50px #0007}
-#drone-panel .drone-heading strong{font:600 12px system-ui;letter-spacing:.2em;color:#e4ecd8}
-#drone-panel .drone-heading button{border-radius:50%;width:36px;min-height:36px;padding:0}
+#drone-panel .drone-heading strong{font:22px/1.2 Georgia,serif;color:#f3f6ea}
+#drone-panel .drone-heading button{border-radius:50%;width:44px;min-height:44px;padding:0}
 #drone-panel>p{font-size:13px;line-height:1.5;margin:8px 0;color:#b9c4b9}
 .remote-sticks{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:18px 0 10px;text-align:center}
 #drone-panel .remote-stick{position:relative;display:grid;place-items:center;width:112px;height:112px;min-height:0;padding:0;border-radius:50%;border:1px solid #59645b;background:radial-gradient(circle,#131b17 0 45%,#252e28 46% 60%,#111813 62%);box-shadow:inset 0 5px 15px #0008,0 1px 1px #ffffff25;touch-action:none;user-select:none;cursor:grab}

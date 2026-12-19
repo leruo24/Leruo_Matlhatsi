@@ -105,8 +105,8 @@ function draw(dt, elapsed) {
     }
     if (VIEW.lift) { VIEW.x = VIEW.y = VIEW.lift = 0; VIEW.target.set(0, 0, 0); }
     if (transition) {
-      transition.time += Math.min(elapsed, 0.25);   // real time, so a slow device still finishes in about a second
-      const t = reduced.matches ? 1 : Math.min(1, transition.time / .9), e = t * t * (3 - 2 * t);
+      transition.time += Math.min(elapsed, 0.25);   // real time, so a slow device still finishes on time
+      const t = reduced.matches ? 1 : Math.min(1, transition.time / transition.duration), e = easeInOutQuart(t);
       camera.quaternion.slerpQuaternions(transition.q0, transition.q1, e);
       camera.fov = THREE.MathUtils.lerp(transition.f0, transition.f1, e); camera.updateProjectionMatrix();
       if (t === 1) { const done = transition.done; transition = null; done?.(); }
@@ -197,7 +197,8 @@ const clockText = () => new Date().toLocaleTimeString([], { hour: '2-digit', min
 function chipText() {
   const t = currentTime();
   const chip = $('#time-chip');
-  chip.textContent = timeMode === 'auto' ? `${clockText()} · ${TIME_LABEL[t]}` : `${TIME_LABEL[t]} · preview`;
+  chip.querySelector('span').textContent = timeMode === 'auto' ? `${clockText()} · ${TIME_LABEL[t]}` : `${TIME_LABEL[t]} · preview`;
+  chip.setAttribute('aria-label', `Time of day: ${TIME_LABEL[t]}${timeMode === 'auto' ? ', your time' : ', preview'}. Select to try another.`);
   chip.title = timeMode === 'auto' ? `Your time (${clockText()}): the farm shows ${TIME_LABEL[t].toLowerCase()}. Select to try another time of day.` : 'Select for the next time of day, then back to your time.';
 }
 function applyTime() {
@@ -262,7 +263,7 @@ canvas.addEventListener('pointermove', (e) => {
   canvas.style.cursor = hit ? 'pointer' : '';
   const bench = !hit && onBench(e);
   if (bench) canvas.style.cursor = 'pointer';
-  canvas.title = hit?.startsWith('dog:') ? 'Call or walk this dog' : hit === 'tablet' ? 'Open the tablet' : hit === 'laptop' ? 'Open the laptop' : hit ? 'Use the computer' : bench ? 'The ESP32 bench' : '';
+  canvas.title = hit?.startsWith('dog:') ? 'Call or walk this dog' : hit === 'tablet' ? 'Open the tablet' : hit === 'laptop' ? 'Open the laptop' : hit ? 'Enter computer' : bench ? 'The ESP32 bench' : '';
 });
 const _ray = new THREE.Raycaster(), _ptr = new THREE.Vector2(), _cardV = new THREE.Vector3();
 function rayAt(e) { _ptr.set(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2); _ray.setFromCamera(_ptr, camera); return _ray; }
@@ -314,7 +315,17 @@ $('#up').onclick = () => tilt(pitchTarget + Math.PI / 12);
 $('#down').onclick = () => tilt(pitchTarget - Math.PI / 12);
 
 /* ---- the PC: turn to face the screen and zoom in, then open it ---- */
-function rotateTo(q1, f1, done) { transition = { q0: camera.quaternion.clone(), q1: q1.clone(), f0: camera.fov, f1, time: 0, done }; wake(); }
+// The camera turn takes 0.35 s for a nudge up to 0.9 s for a quarter turn or more (the zoom counts
+// toward the distance too), so a small turn doesn't crawl and a big one doesn't snap.
+const easeInOutQuart = (t) => (t < 0.5 ? 8 * t ** 4 : 1 - (-2 * t + 2) ** 4 / 2);
+function turnDuration(q0, q1, f0, f1) {
+  const turn = q0.angleTo(q1) + Math.abs(THREE.MathUtils.degToRad(f1 - f0)) * 0.5;
+  return 0.35 + 0.55 * Math.min(1, turn / (Math.PI / 2));
+}
+function rotateTo(q1, f1, done) {
+  const q0 = camera.quaternion.clone();
+  transition = { q0, q1: q1.clone(), f0: camera.fov, f1, time: 0, duration: turnDuration(q0, q1, camera.fov, f1), done }; wake();
+}
 // the monitor and the laptop open LeruOS; the old tablet opens its own Android-style home screen
 const DEVICES = {
   pc: { title: 'Leruo’s PC', src: 'os/index.html?embedded=1&crt=0' },
@@ -325,7 +336,7 @@ function openDevice(kind) {
   if (transition || screen.open) return;
   const dev = DEVICES[kind] || DEVICES.pc;
   closeDogCard(); closeDogPanel();
-  const show = () => { device.title = dev.title; screen.dataset.kind = kind; device.src = dev.src; screen.showModal(); loop.stop(); };
+  const show = () => { device.title = dev.title; screen.dataset.kind = kind; $('#exit').textContent = kind === 'tablet' ? 'Close tablet' : 'Leave computer'; device.src = dev.src; screen.showModal(); loop.stop(); };
   if (!pano || !pano.focus[kind] || world?.state.mode) { show(); return; }
   // a camera looks down -Z: Matrix4.lookAt builds that orientation (Object3D.lookAt would face away)
   const f = pano.focus[kind], aim = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(f.position, f.point, camera.up));
@@ -336,7 +347,7 @@ function openDevice(kind) {
 // phones (touch or a narrow screen) get the tablet; desktops get the computer
 const phone = coarse || matchMedia('(max-width: 650px)').matches;
 const primary = phone ? 'tablet' : 'pc';
-$('#pc').textContent = phone ? 'Open tablet' : 'Enter computer';
+$('#pc .pc-label').textContent = phone ? 'Open tablet' : 'Enter computer';
 $('#pc').onclick = () => openDevice(primary);
 addEventListener('message', (e) => { if (e.data?.type === 'tablet' && e.data.action === 'exit' && screen.open) screen.close(); });
 
@@ -358,7 +369,7 @@ function throwBall(target) {
 $('#ball').onclick = () => throwBall();
 
 /* ---- scenery pause and the drone ---- */
-$('#pause').onclick = () => { paused = !paused; $('#pause').setAttribute('aria-pressed', String(paused)); $('#pause .label').textContent = paused ? 'Resume' : 'Pause'; say(paused ? 'Scenery paused.' : 'Scenery moving again.'); wake(); };
+$('#pause').onclick = () => { paused = !paused; $('#pause').setAttribute('aria-pressed', String(paused)); $('#pause .label').textContent = paused ? 'Resume' : 'Pause'; say(paused ? 'Paused. Select Resume to start the scenery again.' : 'Resumed.'); wake(); };
 const panel = $('#drone-panel'), droneBtn = $('#drone-btn');
 // the 360 view lets the drone go all the way round (see drone-control.js WIDE_ZONE)
 panel.dataset.zone = 'wide';
@@ -369,7 +380,7 @@ function syncFlight() {
   const f = pano.flight;
   $('#drone-x').value = f.tx; $('#drone-y').value = 335 - f.ty; $('#drone-angle').value = f.angle * 180 / Math.PI;
   $('#drone-auto').setAttribute('aria-pressed', String(!f.manual));
-  $('#drone-status').textContent = f.manual ? 'Manual flight · release the sticks to hover.' : 'Autopilot · move either stick to take control.';
+  $('#drone-status').textContent = f.manual ? 'Manual flight. Let go of the sticks to hover.' : 'Autopilot. Move either stick to take control.';
 }
 const closeFlight = () => { panel.hidden = true; droneBtn.setAttribute('aria-expanded', 'false'); };
 droneBtn.onclick = () => {
@@ -416,7 +427,7 @@ $('#dog-card-close').onclick = closeDogCard;
 function chooseDog(i) {
   dogs.control(i);
   dogPanel.querySelectorAll('[data-dog]').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.dog) === i)));
-  $('#dog-status').textContent = `Walking the ${dogName(i)}. Drag the stick, or use the arrow keys / WASD.`;
+  $('#dog-status').textContent = `Walking the ${dogName(i)}. Drag the stick, or use the arrow keys or WASD.`;
 }
 function openDogPanel(i = 0) {
   if (!dogs?.ready) return;
@@ -474,11 +485,12 @@ const soundBtn = $('#sound-btn');
 function syncSound() {
   const on = farmSound.enabled;
   soundBtn.setAttribute('aria-pressed', String(on));
-  soundBtn.setAttribute('aria-label', on ? 'Mute sound (M)' : 'Turn sound on (M)'); soundBtn.title = soundBtn.getAttribute('aria-label');
-  const m = $('#vr-mute'); if (m) { m.textContent = on ? 'Sound on' : 'Sound off'; m.setAttribute('aria-pressed', String(on)); }
+  soundBtn.querySelector('.snd-label').textContent = on ? 'Sound on' : 'Sound off';
+  soundBtn.title = on ? 'Sound on. Select or press M to turn it off.' : 'Sound off. Select or press M to turn it on.';
+  const m = $('#vr-mute'); if (m) { m.querySelector('.snd-label').textContent = on ? 'Sound on' : 'Sound off'; m.setAttribute('aria-pressed', String(on)); }
   device.contentWindow?.postMessage({ type: 'host', action: 'mute', on }, '*');   // LeruOS's own clicks and chimes
 }
-function toggleSound() { farmSound.start(); farmSound.toggle(); sound.start(); syncSound(); say(farmSound.enabled ? 'Sound on.' : 'Sound muted.'); }
+function toggleSound() { farmSound.start(); farmSound.toggle(); sound.start(); syncSound(); say(farmSound.enabled ? 'Sound on.' : 'Sound off.'); }
 soundBtn.onclick = toggleSound;
 addEventListener('keydown', (e) => { if ((e.key === 'm' || e.key === 'M') && !e.ctrlKey && !e.metaKey && !e.altKey && !screen.open && !['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) toggleSound(); });
 $('#vr-mute')?.addEventListener('click', () => setTimeout(syncSound, 0));
@@ -494,7 +506,7 @@ wake();
 /* ---- Walk and Fly: the farm as a real-time 3D model (js/world3d.js), loaded the first time either is chosen ---- */
 const wUI = $('#w-ui'), wHint = $('#w-hint'), wLoad = $('#w-load'), wUse = $('#w-use');
 const HINTS = {
-  walk: coarse ? 'Left stick to walk · drag to look · walk up to the desk to use the computer' : 'Click to look with the mouse · WASD or arrows to walk · Shift to run · Esc frees the mouse',
+  walk: coarse ? `Left stick to walk · drag to look · walk to the desk to ${phone ? 'open the tablet' : 'enter the computer'}` : 'Click to look with the mouse · WASD or arrows to walk · Shift to run · Esc frees the mouse',
   fly: coarse ? 'Left stick to fly · drag to look · arrows on the right to climb and dive' : 'Click to look with the mouse · WASD to fly · Space up, Q down · Shift for speed',
 };
 let viewMode = 'hd';
@@ -514,7 +526,7 @@ async function setView(mode) {
   if (!world.state.loaded) {
     wLoad.hidden = false; wHint.hidden = true;
     try {
-      await world.load((f) => { f = Math.min(0.99, Math.max(0, f)); $('#w-load b').textContent = Math.round(f * 100) + '%'; $('#w-load i').style.width = (f * 100) + '%'; });
+      await world.load((f) => { f = Math.min(0.99, Math.max(0, f)); $('#w-load b').textContent = Math.round(f * 100) + '%'; $('#w-load i').style.transform = `scaleX(${f})`; });
       if (pano?.devices.length) world.addScreens(pano.devices);
       // the cows get their own copies in the 3D farm (same sprite sheets, already cached); the dogs and hens
       // are real 3D models there (js/props3d.js), loaded by the world itself
@@ -586,12 +598,12 @@ for (const [id, v] of [['#w-up', 1], ['#w-down', -1]]) {
 const DESK = [-0.2, 3.2];   // Blender floor position in front of the monitor
 let aimed = null;
 document.addEventListener('pointerlockchange', () => { document.body.classList.toggle('locked', document.pointerLockElement === canvas); });
-const AIM_LABEL = { pc: 'Click to use the computer', laptop: 'Click to open the laptop', tablet: 'Click to open the tablet' };
+const AIM_LABEL = { pc: 'Enter computer', laptop: 'Open the laptop', tablet: 'Open tablet' };
 function worldNearby() {
   aimed = document.pointerLockElement === canvas ? world.pick(0, 0) : null;
   document.body.classList.toggle('aiming', !!aimed);
   const near = world.state.mode === 'walk' && Math.hypot(world.state.pos.x - DESK[0], world.state.pos.y - DESK[1]) < 1.7;
-  const label = aimed ? AIM_LABEL[aimed] : near ? (phone ? 'Use the tablet' : 'Use the computer') : '';
+  const label = aimed ? AIM_LABEL[aimed] : near ? (phone ? 'Open tablet' : 'Enter computer') : '';
   if (wUse.textContent !== label || wUse.hidden === !!label) { wUse.hidden = !label; wUse.textContent = label; }
 }
 wUse.onclick = () => { if (document.pointerLockElement) document.exitPointerLock(); openDevice(aimed || primary); };

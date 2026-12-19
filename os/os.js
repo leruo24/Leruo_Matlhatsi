@@ -82,7 +82,7 @@
         </div>
       </div>
       ${menubar ? `<div class="menubar"><span>File</span><span>Edit</span><span>View</span>${toolbar ? "<span>Favorites</span><span>Tools</span>" : ""}<span class="m-help" title="How this website works">Help</span></div>` : ""}
-      ${toolbar ? `<div class="toolbar"><button class="nav" data-nav="back"><i>◀</i><span>Back</span></button><button class="nav" data-nav="home"><i>⌂</i><span>Home</span></button><div class="addr"><label>Address</label><div class="addr-text"></div><button class="go">Go</button></div></div>` : ""}
+      ${toolbar ? `<div class="toolbar"><button class="nav" data-nav="back" aria-label="Back" title="Back"><i><svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 8H3.5M7.5 4L3.5 8l4 4"/></svg></i><span>Back</span></button><button class="nav" data-nav="home" aria-label="Home" title="Home"><i><svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 8L8 3l5.5 5"/><path d="M4.5 7v6h7V7"/></svg></i><span>Home</span></button><div class="addr"><label>Address</label><div class="addr-text"></div><button class="go">Go</button></div></div>` : ""}
       <div class="win-body"></div>
       ${status ? `<div class="statusbar"><span class="sunken">${esc(status)}</span></div>` : ""}`;
     if (maximized) el.classList.add("max");
@@ -128,26 +128,41 @@
     open.delete(id);
   }
 
+  // Sizes are read once on pointerdown. During the drag the window moves with a transform, at most
+  // once per animation frame, so no move forces a layout; left/top are written once on release.
+  const smallScreen = matchMedia("(max-width: 720px)");
   function makeDraggable(el, handle) {
-    let sx, sy, ox, oy, dragging = false;
+    let drag = null, raf = 0;
+    const clamp = (e) => ({
+      x: Math.max(drag.minX, Math.min(drag.maxX, drag.ox + e.clientX - drag.sx)) - drag.ox,
+      y: Math.max(0, Math.min(drag.maxY, drag.oy + e.clientY - drag.sy)) - drag.oy,
+    });
     handle.addEventListener("pointerdown", (e) => {
-      if (e.target.closest("button") || el.classList.contains("max")) return;
-      dragging = true;
-      sx = e.clientX;
-      sy = e.clientY;
-      ox = el.offsetLeft;
-      oy = el.offsetTop;
+      // maximised windows, and every window on a small screen (os.css pins them), stay put
+      if (e.target.closest("button") || el.classList.contains("max") || smallScreen.matches) return;
+      const desk = $("#desktop");
+      drag = {
+        id: e.pointerId, sx: e.clientX, sy: e.clientY, ox: el.offsetLeft, oy: el.offsetTop,
+        minX: -el.offsetWidth + 80, maxX: desk.clientWidth - 80, maxY: desk.clientHeight - 30, dx: 0, dy: 0,
+      };
       handle.setPointerCapture(e.pointerId);
     });
     handle.addEventListener("pointermove", (e) => {
-      if (!dragging) return;
-      const desk = $("#desktop");
-      const nx = Math.max(-el.offsetWidth + 80, Math.min(desk.clientWidth - 80, ox + e.clientX - sx));
-      const ny = Math.max(0, Math.min(desk.clientHeight - 30, oy + e.clientY - sy));
-      el.style.left = nx + "px";
-      el.style.top = ny + "px";
+      if (!drag || e.pointerId !== drag.id) return;
+      const d = clamp(e); drag.dx = d.x; drag.dy = d.y;
+      if (!raf) raf = requestAnimationFrame(() => { raf = 0; if (drag) el.style.transform = `translate(${drag.dx}px, ${drag.dy}px)`; });
     });
-    handle.addEventListener("pointerup", () => (dragging = false));
+    const end = () => {
+      if (!drag) return;
+      cancelAnimationFrame(raf); raf = 0;
+      el.style.left = drag.ox + drag.dx + "px";
+      el.style.top = drag.oy + drag.dy + "px";
+      el.style.transform = "";
+      drag = null;
+    };
+    handle.addEventListener("pointerup", end);
+    handle.addEventListener("pointercancel", end);
+    handle.addEventListener("lostpointercapture", end);
   }
 
   /* ---------------- Showcase (the main "website" window) ---------------- */
@@ -264,7 +279,7 @@
         const p = P.projects.find((x) => x.id === id);
         if (p)
           return `
-          <button class="back-link" data-go="projects">← All projects</button>
+          <button class="back-link" data-go="projects"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3L5 8l5 5"/></svg> All projects</button>
           <h2 style="margin-bottom:4px">${esc(p.name)}</h2>
           <div class="meta">${esc(p.subtitle)} · ${esc(p.year)}</div>
           ${tags(p.tags)}
@@ -274,7 +289,7 @@
           ${
             p.links && p.links.length
               ? `<div class="home-links">${p.links
-                  .map((l) => `<a class="pill" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)} ↗</a>`)
+                  .map((l) => `<a class="pill" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)}<span class="sr-only"> (opens in a new tab)</span></a>`)
                   .join("")}</div>`
               : ""
           }`;
@@ -409,7 +424,7 @@
           `  • Overland Run: a 4x4 game. Jump rocks, collect water`,
           `  • Minesweeper: because every OS needs one`,
           ``,
-          embedded ? `Press Esc or use 'Back to the workshop' to step out.` : `Go back to the main page for the workshop.`,
+          embedded ? `Press Esc or select Leave computer to go back to the farm.` : `Go back to the main page for the 3D farm.`,
           ``,
           `Credits`,
           `  The workshop scene is brought to life with WebGL (Three.js, MIT):`,

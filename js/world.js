@@ -848,9 +848,9 @@ soundBtn.onclick = (e) => { e.stopPropagation(); sound.start(); sound.toggle(); 
  *  Loading
  * ------------------------------------------------------------------ */
 const fill = $("#ld-fill"), ldText = $("#ld-text");
-manager.onProgress = (u, l, t) => { fill.style.width = `${Math.round((l / t) * 100)}%`; };
+manager.onProgress = (u, l, t) => { fill.style.transform = `scaleX(${l / t})`; };
 manager.onLoad = () => {
-  fill.style.width = "100%";
+  fill.style.transform = "scaleX(1)";
   ldText.textContent = "Welcome";
   setTimeout(() => $("#loader").classList.add("done"), 350);
   Object.assign(view, clampView({ ...homeView(), hh: baseHH() * 0.86 }));

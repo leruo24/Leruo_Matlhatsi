@@ -5,3 +5,7 @@ blender/*.blend1
 blender/renders/
 __pycache__/
 node_modules/
+
+# locally installed agent skills (not part of the site)
+.claude/
+.agents/
