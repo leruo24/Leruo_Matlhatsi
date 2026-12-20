@@ -1,14 +1,17 @@
 import { blockParked } from './parked.js';
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { rigDog, BUILD } from './dog3d.js';
 
 /**
- * The three dogs, walking about the workshop in the 360 view.
+ * The two dogs, the golden retriever and the pug, walking about the workshop in the 360 view.
  *
- * Each dog is a sprite rendered in Blender (blender/dog_sprites.py): 8 headings x a walk cycle,
- * plus a standing idle with a wagging tail. The page picks the frame from the dog's heading
- * relative to the line of sight and from how far it has walked, stands the sprite on the floor
- * facing the eye, and gives it one depth (just in front of the dog) so the render's furniture,
- * walls and other dogs hide it correctly (the panorama writes its own depth, see pano-view.js).
+ * They are the same models as in Walk and Fly, rigged in Blender (blender/rig_dogs.py) and moved by js/dog3d.js:
+ * a trot that keeps pace with how far the dog has gone, a tail that wags, a head that turns to you. They are lit
+ * by the 360 view's sun and sky for the time of day, dimmed where the render's floor is in shade, stand on a soft
+ * contact shadow, and the panorama's own depth hides them behind the furniture and walls (see pano-view.js).
+ * (Until December 2026 these were Blender-rendered sprites; spriteHeading, VERT and FRAG stay for the hens and cows.)
  *
  * Positions are kept in the Blender scene's floor plane (metres; +x right, +y away from the eye)
  * and converted to three.js (x, z - 1.6, -y) only for drawing.
@@ -22,11 +25,17 @@ export const toThree = (x, y, z = 0, out = new THREE.Vector3()) => out.set(x, z 
 export const VIEW = { x: 0, y: 0, target: new THREE.Vector3(), lift: 0 };
 const _depth = (v, camera) => { v.y += VIEW.lift; return v.project(camera); };
 
-// where the dogs start: their places in the approved photo (Blender floor coordinates, heading deg)
-const START = { golden: [-2.25, 3.95, -110], retriever: [-2.05, 3.45, -55], terrier: [-1.75, 3.1, -100] };
-// mouth position in the dog's own frame (m forward, m up), for carrying the ball
-const MOUTH = { golden: [0.6, 0.69], retriever: [0.67, 0.74], terrier: [0.37, 0.39] };
-const SPEED = { golden: 0.85, retriever: 0.75, terrier: 0.95 };
+// the dogs, and where they start: places from the approved photo (Blender floor coordinates, heading deg)
+const DOG_LIST = ['retriever', 'pug'];
+const START = { retriever: [-2.25, 3.95, -110], pug: [-1.75, 3.1, -100] };
+// mouth position in the dog's own frame (m forward, m up), for carrying the ball: just under the nose
+const MOUTH = { retriever: [0.53, 0.54], pug: [0.27, 0.28] };
+const SPEED = { retriever: 0.85, pug: 0.7 };
+const MODEL = (name) => 'assets/world/props/' + name + '_rig.glb';
+// the room's own light on the dogs: the 360 view's sun and sky (pano-view.js LIGHT) light the outside, but inside at
+// night the office lamps do, so the dogs also glow by their own texture, by this much times how bright the render's
+// floor is where they stand
+const INDOOR = { sunrise: 0.12, day: 0.0, sunset: 0.15, night: 0.5 };
 
 /** Which of the 8 sprite headings shows a dog facing `heading` (radians, Blender floor plane) at (x, y). */
 export function spriteHeading(x, y, heading, n = 8) {
@@ -167,7 +176,7 @@ function ballMaterial() {
 
 export function createDogs({ scene, camera, renderer, onChange = () => {}, sound = null, time = 'day', canSee = () => true }) {
   const group = new THREE.Group(); scene.add(group);
-  const state = { ready: false, dogs: [], nav: null, ball: null, light: null, control: -1, axes: [0, 0] };
+  const state = { ready: false, dogs: [], nav: null, ball: null, light: null, control: -1, axes: [0, 0], time };
 
   // floor brightness from the low-res panorama of the current time of day, so a dog walking out of
   // the sun (or out of the lamplight at night) dims
@@ -196,51 +205,37 @@ export function createDogs({ scene, camera, renderer, onChange = () => {}, sound
   const ballShadow = new THREE.Mesh(new THREE.PlaneGeometry(0.11, 0.11), new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false }));
   ballShadow.rotation.x = -Math.PI / 2; ballShadow.visible = false; group.add(ballShadow);
 
-  Promise.all([fetch(DIR + 'dogs.json').then((r) => r.json()), fetch(DIR + 'nav.json').then((r) => r.json())]).then(([meta, nav]) => {
+  const shadowMat = new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false, opacity: 0.85 });
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  Promise.all([fetch(DIR + 'nav.json').then((r) => r.json()), ...DOG_LIST.map((n) => loader.loadAsync(MODEL(n)))]).then(([nav, ...models]) => {
     state.nav = new NavGrid(nav, 0.3);   // a little wider than the body, so they keep off walls and furniture
     blockParked(state.nav, 0.5);
-    const loader = new THREE.TextureLoader();
-    // the ball-carrying sheets, fetched once the walking sheets are in (they are only needed on a throw)
-    const uploadTex = (t, done) => {
-      const go = () => { renderer?.initTexture?.(t); done?.(); };
-      if (t.image?.decode) t.image.decode().then(go, go);
-      else go();
-    };
-    const loadCarry = () => {
-      const list = state.dogs.filter((d) => meta[d.name]?.carryFile && !d.carryTex);
-      let idx = 0;
-      const next = () => {
-        if (idx >= list.length) return;
-        const d = list[idx++], m = meta[d.name];
-        const t = loader.load(DIR + m.carryFile, () => uploadTex(t, () => { d.carryTex = t; onChange(); requestAnimationFrame(next); }));
-        t.colorSpace = THREE.NoColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4;
-      };
-      next();
-    };
-    let pending = 0;
-    for (const [name, m] of Object.entries(meta)) {
-      pending++;
-      const tex = loader.load(DIR + m.file, () => uploadTex(tex, () => {
-        if (--pending === 0) {
-          state.ready = true;
-          renderer?.compileAsync?.(group, camera)?.catch(() => {});
-          onChange();
-          setTimeout(loadCarry, 3000);
-        }
-      }));
-      tex.colorSpace = THREE.NoColorSpace; tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.anisotropy = 4;
-      // walking with the ball in its mouth (mouth open round it): a separate atlas
-      // (loaded a few seconds after the walking sheets: until then a fetched ball is drawn in 3D as before)
-      const carryTex = null;
-      const mat = new THREE.ShaderMaterial({ uniforms: { tAtlas: { value: tex }, uCell: { value: new THREE.Vector4(0, 0, 1, 1) }, uCellNext: { value: new THREE.Vector4(0, 0, 1, 1) }, uBlend: { value: 0 }, uDepth: { value: 0.5 }, uTint: { value: 1 } },
-        vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, depthTest: true });
-      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(m.size, m.size), mat);
-      mesh.visible = false; mesh.userData.dog = name; group.add(mesh);
+    models.forEach((g, k) => {
+      const name = DOG_LIST[k], model = g.scene;
+      const box = new THREE.Box3().setFromObject(model), size = box.getSize(new THREE.Vector3());
+      // each dog gets its own materials, so each can be dimmed for the light where it stands
+      const mats = [];
+      model.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); o.material.emissiveMap = o.material.map; o.material.emissive.setScalar(0); mats.push(o.material); } });
+      const body = new THREE.Group(); body.add(model);
+      const holder = new THREE.Group(); holder.add(body); holder.visible = false; group.add(holder);
+      // the contact shadow under it, longer than wide
+      const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), shadowMat.clone());
+      shadow.rotation.x = -Math.PI / 2; shadow.scale.set(size.x * 2.0, size.z * 1.15, 1); shadow.position.y = 0.006;
+      holder.add(shadow);
+      // an invisible box round the body, for clicking on the dog
+      const hit = new THREE.Mesh(new THREE.BoxGeometry(size.x * 1.2, size.y * 0.8, size.z * 0.9), new THREE.MeshBasicMaterial({ visible: false }));
+      hit.position.y = size.y * 0.5; holder.add(hit);
       let [x, y, h] = START[name] || [0, 2, 0];
       if (!state.nav.isFree(x, y)) [x, y] = state.nav.nearestFree(x, y) || [x, y];   // their photo spots hug the furniture
-      state.dogs.push({ name, m, mesh, x, y, heading: h * Math.PI / 180, phase: Math.random(), idle: Math.random(), mode: 'idle',
-        timer: 1.5 + Math.random() * 4, path: null, speed: SPEED[name] || 0.8, carry: false, bubble: 0, tex, carryTex });
-    }
+      // m.size: what the bark bubble and the dog's card use to stand above its head
+      const m = { size: (size.y + 0.12) / 0.43, stride: BUILD[name].stride };
+      state.dogs.push({ name, m, mesh: holder, body, hit, shadow, rig: rigDog(name, model), mats, x, y, heading: h * Math.PI / 180,
+        phase: Math.random(), idle: Math.random() * 10, mode: 'idle', timer: 1.5 + Math.random() * 4, path: null,
+        speed: SPEED[name] || 0.8, carry: false, bubble: 0, look: 0, wag: 0.4 });
+    });
+    state.ready = true;
+    renderer?.compileAsync?.(group, camera)?.catch(() => {});
+    onChange();
   }).catch((e) => console.warn('Dogs unavailable', e));
 
   const rand = (a, b) => a + Math.random() * (b - a);
@@ -429,57 +424,47 @@ export function createDogs({ scene, camera, renderer, onChange = () => {}, sound
         d.speed = SPEED[d.name];
       }
     } else if (d.mode === 'present') {
-      // sit and look at you (face the eye), tail going
+      // stand and look at you (face the eye), tail going hard
       face(d, 0, 0, dt);
       d.timer -= dt; if (d.timer <= 0) { d.mode = 'idle'; d.timer = rand(1, 3); }
     }
     return moved;
   }
 
+  const _toEye = new THREE.Vector3();
   function draw(d, dt, reduced) {
-    const { m, mesh } = d;
     const walking = d.moved > 0;
-    if (walking) d.phase = (d.phase + d.moved / (m.stride / 0.62)) % 1;
-    else d.idle = (d.idle + dt * (reduced ? 0 : 0.9)) % 1;
-    const holding = !!(d.carryTex && state.ball && state.ball.mode === 'held' && state.ball.holder === d);
-    const row = spriteHeading(d.x - VIEW.x, d.y - VIEW.y, d.heading, m.headings);
-    const dv = 1 / m.rows, ry = 1 - (row + 1) * dv, u = mesh.material.uniforms;
-    if (holding) {
-      // the carry walk; standing still with the ball, it holds the first frame
-      const du = 1 / m.carryCols, f = walking ? (d.phase * m.carryCols) % m.carryCols : 0;
-      const c0 = Math.floor(f) % m.carryCols, c1 = walking ? (c0 + 1) % m.carryCols : 0;
-      u.tAtlas.value = d.carryTex;
-      u.uCell.value.set(c0 * du, ry, du, dv); u.uCellNext.value.set(c1 * du, ry, du, dv);
-      u.uBlend.value = reduced || !walking ? 0 : f - Math.floor(f);
-    } else {
-      const du = 1 / m.cols;
-      u.tAtlas.value = d.tex;
-      if (walking) {
-        const f = (d.phase * m.walk) % m.walk, c0 = Math.floor(f) % m.walk, c1 = (c0 + 1) % m.walk;
-        u.uCell.value.set(c0 * du, ry, du, dv); u.uCellNext.value.set(c1 * du, ry, du, dv);
-        u.uBlend.value = reduced ? 0 : f - Math.floor(f);
-      } else {
-        const f = (d.idle * m.idle) % m.idle, i0 = Math.floor(f) % m.idle, i1 = (i0 + 1) % m.idle;
-        u.uCell.value.set((m.walk + i0) * du, ry, du, dv); u.uCellNext.value.set((m.walk + i1) * du, ry, du, dv);
-        u.uBlend.value = reduced ? 0 : f - Math.floor(f);
-      }
-    }
+    // the stride keeps pace with the ground covered, so the paws don't slide
+    if (walking) d.phase = (d.phase + d.moved / d.m.stride) % 1;
+    d.idle += reduced ? 0 : dt;
+    const speed = walking ? d.moved / Math.max(dt, 1e-3) : 0;
+    const gait = walking ? Math.min(2, 0.6 + speed / (SPEED[d.name] || 0.8) * 0.5) : 0;
+    const holding = !!(state.ball && state.ball.mode === 'held' && state.ball.holder === d);
+    // it looks at you when it greets you or brings the ball, otherwise now and then about the room
+    const ex = VIEW.x - d.x, ey = VIEW.y - d.y;
+    const toYou = Math.atan2(Math.sin(Math.atan2(ey, ex) - d.heading), Math.cos(Math.atan2(ey, ex) - d.heading));
+    const pleased = d.mode === 'present' || d.mode === 'greet' || d.mode === 'return' || holding;
+    const want = pleased || (d.mode === 'idle' && Math.abs(toYou) < 1.3 && Math.sin(d.idle * 0.37) > 0.2) ? toYou
+      : walking ? 0 : Math.sin(d.idle * 0.29) * 0.5;
+    d.look += (Math.max(-1.1, Math.min(1.1, want)) - d.look) * Math.min(1, dt * 3);
+    d.wag += ((pleased ? 1 : walking ? 0.35 : 0.5) - d.wag) * Math.min(1, dt * 2);
+    const bob = d.rig.pose({ phase: d.phase, gait, t: d.idle, look: d.look, carry: holding, wag: d.wag, still: reduced });
     const gz = state.nav.groundAt(d.x, d.y);
-    toThree(d.x, d.y, gz, mesh.position);
-    mesh.lookAt(VIEW.target);
-    mesh.translateY((m.groundY - 0.5) * m.size);
-    // one depth for the whole dog: a point just in front of it, so furniture nearer than the dog
-    // hides it and the floor behind its feet does not
-    const ox = d.x - VIEW.x, oy = d.y - VIEW.y, len = Math.hypot(ox, oy) || 1;
-    _depth(toThree(d.x - ox / len * 0.3, d.y - oy / len * 0.3, gz + 0.3 * m.size, _v), camera);
-    mesh.material.uniforms.uDepth.value = Math.min(1, Math.max(0, _v.z * 0.5 + 0.5));
+    toThree(d.x, d.y, gz, d.mesh.position);
+    // the models face +Z: turning by heading + 90 degrees points them along the floor-plane heading
+    d.mesh.rotation.y = d.heading + Math.PI / 2;
+    d.body.position.y = -bob;
+    // dimmed where the render's floor is in shade (or out of the lamplight at night)
     const lum = state.refLum ? lumAt(d.x, d.y) / state.refLum : 1;
-    mesh.material.uniforms.uTint.value = Math.max(0.3, Math.min(1.05, Math.pow(lum, 0.5)));
-    mesh.visible = true;
+    const tint = Math.max(0.35, Math.min(1.05, Math.pow(lum, 0.5)));
+    const glow = (INDOOR[state.time] ?? 0) * Math.min(1.2, lum);
+    for (const mat of d.mats) { mat.color.setScalar(tint); mat.emissive.setScalar(glow); }
+    d.shadow.material.opacity = 0.55 + 0.3 * Math.min(1, lum);
+    d.mesh.visible = true;
   }
 
   return {
-    setTime(t) { lightImg.src = DIR + t + '/pano-2k.jpg'; },
+    setTime(t) { state.time = t; lightImg.src = DIR + t + '/pano-2k.jpg'; },
     group, ball, state,
     get ready() { return state.ready; },
     /** advance and place everything; returns true while anything is moving */
@@ -501,15 +486,13 @@ export function createDogs({ scene, camera, renderer, onChange = () => {}, sound
       group.visible = depthReady;
       return busy || !!state.ball;
     },
-    /** dog under a ray, by a rough body ellipse on its sprite plane (transparent corners don't count) */
+    /** dog under a ray: the nearest whose body box it passes through */
     pick(ray) {
       let best = -1, bestD = Infinity;
       state.dogs.forEach((d, i) => {
         if (!d.mesh.visible) return;
-        const hit = ray.intersectObject(d.mesh)[0]; if (!hit) return;
-        const u = hit.uv.x - 0.5, v = hit.uv.y - (1 - d.m.groundY + 0.34);
-        if ((u / 0.36) ** 2 + (v / 0.32) ** 2 > 1) return;
-        if (hit.distance < bestD) { bestD = hit.distance; best = i; }
+        const hit = ray.intersectObject(d.hit)[0];
+        if (hit && hit.distance < bestD) { bestD = hit.distance; best = i; }
       });
       return best;
     },

@@ -1,5 +1,6 @@
 // Models in the walk and superhero views, loaded after the farm so the farm shows first:
-//   a pug and a golden retriever by the front of the office (they turn to look at you when you come near),
+//   a pug and a golden retriever by the front of the office, rigged (js/dog3d.js): they breathe, wag, and turn and
+//   look at you when you come near,
 //   four hens around the coop (they walk, stop and peck, using the hen's own skeleton),
 //   a Land Cruiser pickup and a second pickup parked side by side, a single-seater and a fastback in the garage,
 //   and a drone that circles the yard.
@@ -15,6 +16,7 @@ const DEG = Math.PI / 180;
 /** three.js yaw that turns a model's local front (fx, fz) to face Blender direction `a` (radians, from +x toward +y) */
 const yawFor = (front, a) => Math.atan2(Math.cos(a), -Math.sin(a)) - Math.atan2(front[0], front[1]);
 import { PARKED, FRONT_Z } from './parked.js';
+import { rigDog } from './dog3d.js';
 
 const DOGS = [
   { name: 'pug', at: [1.7, 6.4], heading: -110, box: [0.32, 0.14], near: 14 },
@@ -69,7 +71,7 @@ export function createProps({ scene, loader, nav, renderer }) {
   async function load() {
     const get = (n) => loader.loadAsync(URL + n + '.glb');
     const [landcruiser, hilux, f1, mustang, pug, retriever, dr, ...henScenes] = await Promise.all([
-      get('landcruiser'), get('hilux'), get('f1'), get('mustang'), get('pug'), get('retriever'), get('drone'), ...Array.from({ length: HENS }, () => get('hen')),
+      get('landcruiser'), get('hilux'), get('f1'), get('mustang'), get('pug_rig'), get('retriever_rig'), get('drone'), ...Array.from({ length: HENS }, () => get('hen')),
     ]);
     const models = { landcruiser, hilux, f1, mustang, pug, retriever };
 
@@ -94,7 +96,8 @@ export function createProps({ scene, loader, nav, renderer }) {
       holder.position.copy(toThree(d.at[0], d.at[1], ground(d.at[0], d.at[1])));
       const rest = yawFor(FRONT_Z, d.heading * DEG);
       holder.rotation.y = rest;
-      dogs.push({ holder, inner, rest, yaw: rest, x: d.at[0], y: d.at[1], phase: Math.random() * 6 });
+      // the dogs are the rigged models (as in the 360 view, js/dog3d.js), full detail at every distance, so they can move
+      dogs.push({ holder, inner, rest, yaw: rest, x: d.at[0], y: d.at[1], phase: Math.random() * 6, rig: rigDog(d.name, models[d.name].scene), look: 0, wag: 0.4 });
       nav?.block?.(d.at[0], d.at[1], d.heading * DEG, d.box[0] + 0.15, d.box[1] + 0.15);
     }
 
@@ -125,7 +128,7 @@ export function createProps({ scene, loader, nav, renderer }) {
     upload(group);
     ready = true; shownDone();
     // then the full models, one by one, as the near level of each LOD
-    for (const p of [...DOGS, ...PARKED]) {
+    for (const p of PARKED) {
       try {
         const hi = (await get(p.name + '_hi')).scene; shadows(hi, PARKED.includes(p)); upload(hi);
         const lod = lods[p.name]; lod.levels[0].distance = p.near; lod.addLevel(hi, 0);
@@ -174,21 +177,26 @@ export function createProps({ scene, loader, nav, renderer }) {
     h.holder.rotation.y = yawFor(FRONT_Z, h.heading);
   }
   function updateDog(d, dt, viewer) {
-    // stand still, breathe, and turn (a little) to look at you when you're close
+    // stand, breathe, wag, and when you're close turn (a little) toward you and look at you
     d.phase += dt;
-    let goal = d.rest;
+    let goal = d.rest, near = false, toYou = 0;
     if (viewer) {
       const dx = viewer.x - d.x, dy = viewer.y - d.y, dist = Math.hypot(dx, dy);
       if (dist < 6 && dist > 0.4) {
+        near = true;
         const look = yawFor(FRONT_Z, Math.atan2(dy, dx));
         let off = Math.atan2(Math.sin(look - d.rest), Math.cos(look - d.rest));
         goal = d.rest + THREE.MathUtils.clamp(off, -0.7, 0.7);
+        toYou = Math.atan2(Math.sin(look - d.yaw), Math.cos(look - d.yaw));   // what the head still has to turn
       }
     }
     let diff = Math.atan2(Math.sin(goal - d.yaw), Math.cos(goal - d.yaw));
     d.yaw += diff * (1 - Math.exp(-2.5 * dt));
     d.holder.rotation.y = d.yaw;
-    d.inner.scale.set(1, 1 + Math.sin(d.phase * 2.1) * 0.008, 1 + Math.sin(d.phase * 2.1) * 0.004);
+    const wantLook = near ? toYou : Math.sin(d.phase * 0.31) * 0.45;
+    d.look += (THREE.MathUtils.clamp(wantLook, -1.1, 1.1) - d.look) * Math.min(1, dt * 3);
+    d.wag += ((near ? 1 : 0.45) - d.wag) * Math.min(1, dt * 2);
+    d.rig?.pose({ gait: 0, t: d.phase, look: d.look, wag: d.wag });
   }
   function updateDrone(dt) {
     const o = drone.obj; if (!o) return;

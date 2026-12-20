@@ -145,3 +145,19 @@ test('the Land Cruiser draws its full model only from 10 m', async () => {
   const { PARKED } = await import('../js/parked.js');
   assert.ok(PARKED.find((p) => p.name === 'landcruiser').near <= 10);
 });
+
+test('the dogs are rigged 3D models in the 360 view and in Walk/Fly, not sprites', () => {
+  for (const n of ['pug', 'retriever']) {
+    const f = new URL(`../assets/world/props/${n}_rig.glb`, import.meta.url);
+    assert.ok(statSync(f).size < 4e6, `${n}_rig.glb under 4 MB`);
+    const buf = readFileSync(f), json = JSON.parse(buf.subarray(20, 20 + buf.readUInt32LE(12)).toString());
+    assert.ok(json.skins?.[0]?.joints?.length >= 15, `${n} has its skeleton`);
+    assert.ok(json.extensionsUsed?.includes('EXT_meshopt_compression'), `${n} compressed`);
+  }
+  const dogs = readFileSync(new URL('../js/dogs.js', import.meta.url), 'utf8');
+  assert.match(dogs, /_rig\.glb/); assert.match(dogs, /rigDog/); assert.doesNotMatch(dogs, /dogs\.json/);
+  assert.match(readFileSync(new URL('../js/props3d.js', import.meta.url), 'utf8'), /get\('pug_rig'\), get\('retriever_rig'\)/);
+  assert.match(readFileSync(new URL('../index.html', import.meta.url), 'utf8'), /data-dog="0"[^>]*>Retriever<\/button><button data-dog="1"[^>]*>Pug<\/button><\/div>/);
+  const rig = readFileSync(new URL('../js/dog3d.js', import.meta.url), 'utf8');
+  for (const b of ['hips', 'neck', 'head', 'tail', 'thigh.L', 'arm.R', 'forearm.L', 'shin.R']) assert.ok(rig.includes(`'${b}'`), b);
+});

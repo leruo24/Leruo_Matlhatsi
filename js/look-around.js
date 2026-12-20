@@ -298,7 +298,7 @@ function floorAt(e) {
   const t = -1.6 / ray.direction.y, x = ray.direction.x * t, y = -ray.direction.z * t;
   return Math.hypot(x, y) < 14 ? [x, y] : null;
 }
-const DOG_NAMES = { golden: 'golden dog', retriever: 'retriever', terrier: 'terrier' };
+const DOG_NAMES = { retriever: 'golden retriever', pug: 'pug' };
 const dogName = (i) => DOG_NAMES[dogs.names()[i]] || 'dog';
 canvas.addEventListener('pointerup', (e) => {
   if (world?.state.mode) return;
