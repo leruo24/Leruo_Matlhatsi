@@ -70,7 +70,7 @@ test('the 360 dogs and hens keep off the parked vehicles', async () => {
 const glbJson = (n) => { const buf = readFileSync(new URL(`../assets/world/props/${n}.glb`, import.meta.url)); return JSON.parse(buf.subarray(20, 20 + buf.readUInt32LE(12)).toString()); };
 
 test('the Land Cruiser and the wild grass are compressed, small, credited and free of badges', () => {
-  const files = [['landcruiser', 2e6], ['landcruiser_hi', 4e6], ['grass_tuft', 2e6], ['grass_tuft_hi', 4e6], ['grass_patch', 2e6], ['grass_patch_hi', 4e6]];
+  const files = [['landcruiser', 2e6], ['landcruiser_hi', 4e6], ['grass_tuft', 2e6], ['grass_tuft_hi', 4e6], ['grass_patch', 2e6], ['grass_patch_hi', 4e6], ['stones_grass', 1e6], ['stones_grass_hi', 2e6]];
   for (const [n, max] of files) {
     const size = statSync(new URL(`../assets/world/props/${n}.glb`, import.meta.url)).size;
     assert.ok(size > 1e4 && size < max, `${n}.glb is ${(size / 1e6).toFixed(2)} MB`);
@@ -81,7 +81,7 @@ test('the Land Cruiser and the wild grass are compressed, small, credited and fr
     assert.doesNotMatch(names, /toyota|logo|badge|number|plate|text_|Text_LC/i, `${n}: no badge, lettering or plate parts`);
   }
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8'), readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
-  for (const who of ['DR1KING100K', 'Asia Matusik', 'mfhscoobydoo']) {
+  for (const who of ['DR1KING100K', 'Asia Matusik', 'mfhscoobydoo', 'grewe.juergen']) {
     assert.ok(html.includes(who), `${who} credited on the site`);
     assert.ok(readme.includes(who), `${who} credited in the README`);
   }
@@ -95,7 +95,7 @@ test('the Land Cruiser is parked where the 360 scene has its own, and the web ex
   assert.match(readFileSync(new URL('../blender/export_web.py', import.meta.url), 'utf8'), /tree\(bpy\.data\.objects\['Land Cruiser'\]\)/);
 });
 
-test('the grass placements are on the farm, clear of the coop, and not too many', () => {
+test('the grass placements are on the farm, clear of the coop, and not too many', async () => {
   const data = JSON.parse(readFileSync(new URL('../assets/world/scatter.json', import.meta.url), 'utf8'));
   const all = [...data.tuft, ...data.patch];
   assert.ok(data.tuft.length > 20 && data.patch.length > 20 && all.length < 4000, `${data.tuft.length} tufts, ${data.patch.length} patches`);
@@ -104,7 +104,19 @@ test('the grass placements are on the farm, clear of the coop, and not too many'
     assert.ok(Math.hypot(x + 3.5, y + 11) >= 5, 'clear of the coop');
     assert.ok(Math.hypot(x + 4.8, y - 17) > 2.4, 'not under the Land Cruiser');
   }
+  // stones in grass at the dam's edge: a few, and none on a parked vehicle (with room to walk round it)
+  assert.ok(data.stones?.length >= 8 && data.stones.length <= 60, `${data.stones?.length} stone clumps`);
+  const { PARKED } = await import('../js/parked.js');
+  for (const [x, y, z, yaw, s] of [...all, ...data.stones]) {
+    assert.ok(Number.isFinite(z) && Number.isFinite(yaw) && s > 0.2 && s < 1.5);
+    for (const p of PARKED) {
+      const a = p.heading * Math.PI / 180, dx = x - p.at[0], dy = y - p.at[1];
+      const u = dx * Math.cos(a) + dy * Math.sin(a), v = -dx * Math.sin(a) + dy * Math.cos(a);
+      assert.ok(Math.abs(u) > p.box[0] + 0.5 || Math.abs(v) > p.box[1] + 0.5, `[${x}, ${y}] is under the ${p.name}`);
+    }
+  }
   const src = readFileSync(new URL('../js/scatter3d.js', import.meta.url), 'utf8');
+  assert.match(src, /get\('stones_grass'\), get\('stones_grass_hi'\)/);
   assert.match(src, /InstancedMesh/); assert.match(src, /THREE\.LOD/);
   assert.match(readFileSync(new URL('../js/world3d.js', import.meta.url), 'utf8'), /createScatter\(/);
 });
