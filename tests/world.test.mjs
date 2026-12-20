@@ -88,9 +88,9 @@ test('the Land Cruiser and the wild grass are compressed, small, credited and fr
   assert.match(readme, /CC BY 4\.0/);
 });
 
-test('the Land Cruiser is parked where the 360 scene has its own, and the web export leaves that one out', () => {
+test('the Land Cruiser is parked out of the garage view, and the web export leaves the old code-built one out', () => {
   const props = readFileSync(new URL('../js/parked.js', import.meta.url), 'utf8');
-  assert.match(props, /name: 'landcruiser', at: \[-4\.8, 17\.0\], heading: -18/);
+  assert.match(props, /name: 'landcruiser', at: \[0\.5, 21\.5\], heading: -57/);
   assert.match(props, /name: 'hilux'/, 'the pickup still parks beside it');
   assert.match(readFileSync(new URL('../blender/export_web.py', import.meta.url), 'utf8'), /tree\(bpy\.data\.objects\['Land Cruiser'\]\)/);
 });
@@ -102,7 +102,6 @@ test('the grass placements are on the farm, clear of the coop, and not too many'
   for (const [x, y, z, yaw, s] of all) {
     assert.ok(Math.hypot(x, y - 6) < 61 && Number.isFinite(z) && Number.isFinite(yaw) && s > 0.2 && s < 1.5);
     assert.ok(Math.hypot(x + 3.5, y + 11) >= 5, 'clear of the coop');
-    assert.ok(Math.hypot(x + 4.8, y - 17) > 2.4, 'not under the Land Cruiser');
   }
   // stones in grass at the dam's edge: a few, and none on a parked vehicle (with room to walk round it)
   assert.ok(data.stones?.length >= 8 && data.stones.length <= 60, `${data.stones?.length} stone clumps`);
@@ -119,4 +118,30 @@ test('the grass placements are on the farm, clear of the coop, and not too many'
   assert.match(src, /get\('stones_grass'\), get\('stones_grass_hi'\)/);
   assert.match(src, /InstancedMesh/); assert.match(src, /THREE\.LOD/);
   assert.match(readFileSync(new URL('../js/world3d.js', import.meta.url), 'utf8'), /createScatter\(/);
+});
+
+test('desk electronics: the cleaned kit is small, credited, and kept off the logos', () => {
+  const kit = new URL('../blender/models/electronics_kit.glb', import.meta.url);
+  assert.ok(statSync(kit).size < 4e6, 'electronics_kit.glb under 4 MB');
+  const py = readFileSync(new URL('../blender/make_electronics_kit.py', import.meta.url), 'utf8');
+  assert.ok(!/'arduino'/.test(py.split('KEEP = {')[1].split('}')[0]), 'the Arduino (real mark) is not kept');
+  assert.match(py, /Metallic texts/, 'the ESP32 shield lettering is dropped');
+  assert.match(readFileSync(new URL('../README.md', import.meta.url), 'utf8'), /Electronics Components.*Aficionado/);
+  assert.match(readFileSync(new URL('../index.html', import.meta.url), 'utf8'), /desk electronics by Aficionado/);
+});
+
+test('desk electronics sit on the bench mat, clear of each other', () => {
+  const py = readFileSync(new URL('../blender/electronics.py', import.meta.url), 'utf8');
+  const row = [...py.split('BENCH_ROW = [')[1].split('\n]')[0].matchAll(/\('(\w+)', ([\d.]+), ([\d.]+), (-?\d+)\)/g)].map((m) => [m[1], +m[2], +m[3]]);
+  assert.equal(row.length, 10);
+  for (const [n, x, y] of row) assert.ok(x > 0.66 && x < 1.84 && y > 1.36 && y < 1.85, `${n} on the mat`);
+  for (let i = 0; i < row.length; i++) for (let j = i + 1; j < row.length; j++) {
+    const d = Math.hypot(row[i][1] - row[j][1], row[i][2] - row[j][2]);
+    assert.ok(d > 0.05, `${row[i][0]} and ${row[j][0]} too close (${d.toFixed(3)} m)`);
+  }
+});
+
+test('the Land Cruiser draws its full model only from 10 m', async () => {
+  const { PARKED } = await import('../js/parked.js');
+  assert.ok(PARKED.find((p) => p.name === 'landcruiser').near <= 10);
 });

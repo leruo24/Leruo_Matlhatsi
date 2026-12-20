@@ -406,3 +406,4 @@ def vehicles(m):
     # render adds it with parked.py), so the code-built one above (land_cruiser) is no longer placed in the scene.
     # the garage's two cars (the single-seater and the fastback) are full models that the page loads in Walk and
     # Fly (js/props3d.js), so the garage itself is left empty here
+    return None

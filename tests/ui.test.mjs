@@ -124,12 +124,17 @@ test('the re-rendered 360 view and Walk/Fly agree: the J79 in place of the code-
   assert.doesNotMatch(read('blender/vehicles.py'), /^\s+land_cruiser\(\)/m, 'vehicles() no longer builds the old Land Cruiser');
   const py = read('blender/parked.py');
   assert.match(py, /'landcruiser'/);
-  // the Hilux no longer stands between the desk and the garage door (24 to 33 degrees left of straight ahead)
+  // nothing outside the garage stands between the desk and the garage door (24 to 33 degrees left of straight
+  // ahead), and the two trucks stand apart as seen from the desk (December 2026 layout)
   const { PARKED } = await import('../js/parked.js');
   const hilux = PARKED.find((p) => p.name === 'hilux'), lc = PARKED.find((p) => p.name === 'landcruiser');
   const bearing = ([x, y]) => Math.atan2(-x, y) * 180 / Math.PI;   // degrees left of the desk's line of sight
-  assert.ok(Math.hypot(...hilux.at) > Math.hypot(...lc.at) + 10, 'the Hilux is parked well behind the Land Cruiser');
-  assert.ok(Math.abs(bearing(hilux.at) - bearing(lc.at)) < 8, 'and behind it as seen from the desk');
+  for (const t of [hilux, lc]) {
+    const half = Math.atan2(Math.max(...t.box) + 0.5, Math.hypot(...t.at)) * 180 / Math.PI;   // its widest half-width
+    assert.ok(bearing(t.at) + half < 24, `${t.name} clear of the garage door from the desk`);
+  }
+  assert.ok(Math.abs(bearing(hilux.at) - bearing(lc.at)) > 5, 'the trucks stand apart as seen from the desk');
+  assert.ok(Math.hypot(hilux.at[0] - lc.at[0], hilux.at[1] - lc.at[1]) > 6, 'and on the ground');
   // the garage stays lit at every hour, the floodlight from sunset to sunrise, and night is brighter
   const t = read('blender/timeofday.py');
   assert.match(t, /'night': dict\([^\n]*energy=0\.14[^\n]*sky=0\.42/);

@@ -1,6 +1,6 @@
 """
 Put the Walk/Fly vehicles (assets/world/props/) into the scene for the 360 render, exactly where
-js/parked.js parks them: the J79 Land Cruiser on the gravel, the Hilux beside the garage door, the
+js/parked.js parks them: the J79 Land Cruiser straight out from the desk, the Hilux between it and the garage, the
 F1 car and the Mustang in the garage. They aren't part of workshop.blend because farm.glb is exported from it and the page loads
 the cars separately (with a full-detail close-up version).
 
@@ -16,8 +16,8 @@ from mathutils import Vector, Matrix
 # front: the model's own front in Blender axes after import (glTF +Z becomes Blender -Y);
 # z: the floor height when it's a slab (the garage), else the terrain under the four corners.
 PARKED = [
-    dict(name='landcruiser', at=(-4.8, 17.0), heading=-18, front=(0, -1), half=(2.65, 0.95)),
-    dict(name='hilux', at=(-12.0, 33.5), heading=-80, front=(0, -1), half=(2.75, 1.2)),
+    dict(name='landcruiser', at=(0.5, 21.5), heading=-57, front=(0, -1), half=(2.65, 0.95)),
+    dict(name='hilux', at=(-6.5, 28.3), heading=-47, front=(0, -1), half=(2.75, 1.2)),
     dict(name='f1', at=(-19.443, 34.542), z=2.302, heading=-80, front=(-1, 0), half=(2.55, 0.95)),
     dict(name='mustang', at=(-16.489, 35.064), z=2.302, heading=-80, front=(0, 1), half=(2.45, 1.2)),
 ]

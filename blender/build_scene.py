@@ -22,6 +22,7 @@ import vehicles as V   # noqa: E402
 import animals as A    # noqa: E402
 import assets as AS    # noqa: E402
 import farm_office as F  # noqa: E402
+import electronics as E  # noqa: E402
 
 EYE = Vector((0.0, 0.0, 1.6))
 # the approved photo's camera: 1670 x 942 px, focal length 1000 px, horizon at row 367
@@ -161,6 +162,7 @@ def build():
     P.desk_setup(mats)
     P.esp32_bench(mats)
     F.esp32_kit(mats)
+    E.electronics(P.BENCH, P.DESK)   # real boards and sensors (models/electronics_kit.glb)
     P.wall_items(mats)
     AS.furnish(P.ROOM, bpy.data.objects['Desk'])
     F.interior(mats)

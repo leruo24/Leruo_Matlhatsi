@@ -9,6 +9,7 @@
 // Models: "Grass" by Asia Matusik, "Realtime Grass" by mfhscoobydoo and "Stones And Grass" by grewe.juergen,
 // CC BY 4.0 (credits in README.md). The stones don't sway.
 import * as THREE from 'three';
+import { PARKED } from './parked.js';
 
 const URL = 'assets/world/';
 const CHUNK = 12, NEAR = 18, FAR = 55, FADE = 12;
@@ -69,7 +70,12 @@ export function createScatter({ scene, loader, after }) {
     ]);
     const models = { tuft: [tuft, tuftHi], patch: [patch, patchHi], stones: [stones, stonesHi] };
     const squares = new Map();
-    for (const type of Object.keys(models)) for (const it of data[type] ?? []) {
+    // scatter.json was baked before the trucks were re-parked (December 2026): skip anything under a parked vehicle
+    const clear = (it) => PARKED.every((p) => {
+      const a = p.heading * Math.PI / 180, dx = it[0] - p.at[0], dy = it[1] - p.at[1];
+      return Math.abs(dx * Math.cos(a) + dy * Math.sin(a)) > p.box[0] + 0.6 || Math.abs(-dx * Math.sin(a) + dy * Math.cos(a)) > p.box[1] + 0.6;
+    });
+    for (const type of Object.keys(models)) for (const it of (data[type] ?? []).filter(clear)) {
       const key = Math.floor(it[0] / CHUNK) + ',' + Math.floor(it[1] / CHUNK);
       if (!squares.has(key)) squares.set(key, { tuft: [], patch: [], stones: [] });
       squares.get(key)[type].push(it);

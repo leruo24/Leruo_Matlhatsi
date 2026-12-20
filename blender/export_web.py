@@ -73,6 +73,8 @@ for o in list(bpy.data.objects):
     cap = 6000 if d < 30 else 2500 if d < 1000 else 300
     if o.name in ('Near range', 'Far range', 'Ground'):
         continue   # big smooth surfaces: decimating them tears the field edges and lifts the ground through floors
+    if o.name.startswith('Electronics'):
+        continue   # the boards on the desks (electronics.py): small and seen close up, decimating them tears them apart
     if faces > cap:
         mod = o.modifiers.new('web', 'DECIMATE'); mod.ratio = max(0.02, cap / faces)
 
