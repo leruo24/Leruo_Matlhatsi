@@ -123,7 +123,7 @@ export function createProps({ scene, loader, nav, renderer }) {
 
     const upload = (root) => root.traverse((o) => { if (o.isMesh) for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap']) if (o.material[k]) renderer?.initTexture?.(o.material[k]); });
     upload(group);
-    ready = true;
+    ready = true; shownDone();
     // then the full models, one by one, as the near level of each LOD
     for (const p of [...DOGS, ...PARKED]) {
       try {
@@ -216,6 +216,7 @@ export function createProps({ scene, loader, nav, renderer }) {
     updateDrone(dt);
   }
 
-  const loading = load().catch((e) => { console.warn('3D models could not load', e); });
-  return { group, update, loading, get ready() { return ready; }, debug: { hens, dogs, drone } };
+  let shownDone; const shown = new Promise((r) => { shownDone = r; });
+  const loading = load().catch((e) => { console.warn('3D models could not load', e); }).finally(() => shownDone());
+  return { group, update, loading, shown, get ready() { return ready; }, debug: { hens, dogs, drone } };
 }

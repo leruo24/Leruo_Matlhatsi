@@ -201,7 +201,12 @@ footer>.primary{display:flex;flex-direction:column;justify-content:center;align-
 .rc-screen:focus-visible{outline:3px solid #d2e3b3}
 .rc-wait{position:absolute;inset:0;display:grid;place-content:center;margin:0;padding:0 16px;text-align:center;color:#c7ccd1;font-size:13px}
 .rc-wait[hidden]{display:none}
-.rc-wait b{font-variant-numeric:tabular-nums;color:#e9ecef;margin-left:4px}
+.rc-wait b{font-variant-numeric:tabular-nums;color:#e9ecef;margin-left:4px}.rc-wait b:empty{display:none}
+.rc-wait.failed{color:#f1d7a8}
+.rc-retry{justify-self:center;margin-top:10px;min-height:44px;padding:0 18px;border:1px solid #ffffff59;border-radius:999px;background:#2a2d31;color:#fff;font:600 13px/1 system-ui,sans-serif;cursor:pointer}
+.rc-retry[hidden]{display:none}
+@media(hover:hover) and (pointer:fine){.rc-retry:hover{background:#3a3e44}}
+.rc-retry:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .rc-osd{position:absolute;left:8px;right:8px;top:7px;display:flex;gap:10px;align-items:center;white-space:nowrap;font:600 11px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums;color:#fff;text-shadow:0 1px 2px #000,0 0 6px #000a;pointer-events:none}
 .rc-osd .osd-mode{padding:3px 7px;border-radius:999px;background:#000000a0;text-shadow:none}
 .rc-hint{position:absolute;right:8px;bottom:8px;display:flex;align-items:center;gap:6px;padding:6px 10px;border-radius:999px;background:#000000b0;color:#fff;font-size:12px;pointer-events:none;transition:background-color .2s var(--ease-out,ease)}

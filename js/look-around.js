@@ -238,6 +238,9 @@ try {
   renderer.setPixelRatio(maxRatio);
   // the panorama is already display-ready (Blender's AgX view): no tone curve, no colour conversion
   renderer.toneMapping = THREE.NoToneMapping;
+  // three reads every new shader's log by default, which makes the browser finish compiling each one before the next
+  // starts (8 of the 8.4 s the drone's first camera frame took on a laptop GPU). Only check them when debugging.
+  renderer.debug.checkShaderErrors = params.has('debug');
   renderer.info.autoReset = false;
   scene = new THREE.Scene();
   camera = new THREE.PerspectiveCamera(50, 1, .05, 200);
@@ -419,14 +422,34 @@ createRemote({ root: rc, left: $('#stick-left'), right: $('#stick-right'),
   onEscape: () => { if (fpv.full) leaveDrone(); else { closeRemote(); droneBtn.focus(); } } });
 
 // the camera feed needs the 3D farm: it loads the first time the remote opens (or Walk/Fly does)
-function startCamera() {
-  if (world?.state.loaded) { cameraLive(); return; }
-  fpvScreen.classList.remove('live'); fpvWait.hidden = false;
-  const show = (f) => { fpvWait.querySelector('b').textContent = Math.round(f * 100) + '%'; };
-  worldWatchers.add(show); show(worldPct);
-  ensureWorld().then(cameraLive, () => { fpvWait.textContent = "The drone's camera isn't available on this device."; }).finally(() => worldWatchers.delete(show));
+// The screen says what it's doing: downloading the farm (with a percentage), then starting the camera (building
+// the farm and compiling its shaders, which has no percentage to show), then live. If it fails or takes more than
+// 45 s it says so, with Try again.
+let camWatch = 0;
+function camWait(msg, pct = null, failed = false) {
+  fpvWait.hidden = false; fpvWait.classList.toggle('failed', failed);
+  fpvWait.querySelector('.rc-wait-msg').textContent = msg;
+  fpvWait.querySelector('b').textContent = pct == null ? '' : Math.round(pct * 100) + '%';
+  $('#fpv-retry').hidden = !failed;
 }
-function cameraLive() { fpvScreen.classList.add('live'); fpvWait.hidden = true; wake(); }
+function startCamera() {
+  if (fpvScreen.classList.contains('live')) return;
+  if (world?.state.loaded && worldPct === 1) { cameraLive(); return; }
+  const show = (f) => { if (fpvScreen.classList.contains('live')) return; if (f < 0.99) camWait("Downloading the farm for the drone's camera", f); else camWait("Starting the drone's camera"); };
+  show(worldPct); worldWatchers.add(show);
+  clearTimeout(camWatch);
+  camWatch = setTimeout(() => { if (!fpvScreen.classList.contains('live')) camWait("The drone's camera is taking too long to start.", null, true); }, 45000);
+  ensureWorld().then(cameraLive, (e) => { console.warn("drone's camera failed", e); camWait("The drone's camera couldn't start.", null, true); })
+    .finally(() => { worldWatchers.delete(show); clearTimeout(camWatch); });
+}
+$('#fpv-retry').onclick = (e) => { e.stopPropagation(); startCamera(); };
+function cameraLive() {
+  if (rc.hidden) return;
+  fpvScreen.classList.add('live'); fpvWait.hidden = true;
+  // only a button once there's something to fly: select the screen to fly from the drone
+  fpvScreen.setAttribute('role', 'button'); fpvScreen.tabIndex = 0; fpvScreen.setAttribute('aria-label', "The drone's camera. Select to fly from the drone.");
+  wake();
+}
 function droneCamera(aspect) {
   if (!fpv.cam) { fpv.cam = new THREE.PerspectiveCamera(70, 1, 0.05, 30000); fpv.cam.rotation.order = 'YXZ'; }
   const f = pano.flight, c = fpv.cam;
@@ -581,7 +604,7 @@ const worldWatchers = new Set();
 function ensureWorld() {
   if (!world) { world = createWorld3D({ renderer, onChange: wake }); world.state.time = currentTime(); }
   return worldReady ||= world.load((f) => { worldPct = Math.min(0.99, Math.max(0, f)); for (const w of worldWatchers) w(worldPct); }).then(() => {
-    worldPct = 1;
+    worldPct = 1; for (const w of worldWatchers) w(1);
     if (pano?.devices.length) world.addScreens(pano.devices);
     // the cows get their own copies in the 3D farm (same sprite sheets, already cached); the dogs and hens
     // are real 3D models there (js/props3d.js), loaded by the world itself

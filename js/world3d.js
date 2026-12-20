@@ -112,6 +112,9 @@ export function createWorld3D({ renderer, onChange = () => {} }) {
     });
   }
 
+  /** a promise that gives up after `ms`: three's compileAsync never settles if a check inside it throws, and the
+   *  drone's camera must never wait on it for ever */
+  const within = (p, ms) => Promise.race([Promise.resolve(p).catch(() => {}), new Promise((r) => setTimeout(r, ms))]);
   function load(onProgress = () => {}) {
     if (state.loading) return state.loading;
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
@@ -124,7 +127,7 @@ export function createWorld3D({ renderer, onChange = () => {} }) {
       scene.add(gltf.scene);
       // the dogs, hens, vehicles and drone follow on their own; the farm doesn't wait for them
       props = createProps({ scene, loader, nav, renderer });
-      scatter = createScatter({ scene, loader, after: props.loading });   // grass on the edges, after the props
+      scatter = createScatter({ scene, loader, after: props.shown });   // grass on the edges, once the props are in
       state.loaded = true;
       setTime(state.time);
       const uploaded = new Set();
@@ -135,7 +138,13 @@ export function createWorld3D({ renderer, onChange = () => {} }) {
           if (m[k] && !uploaded.has(m[k])) { uploaded.add(m[k]); renderer.initTexture?.(m[k]); }
         }
       });
-      await renderer.compileAsync?.(scene, camera)?.catch(() => {});
+      onProgress(1);   // downloaded and built: what's left is getting it onto the GPU
+      await within(compileAll(), 10000);
+      // the light versions of the vehicles, dogs, hens and drone, and the grass, come in a moment later: compile their
+      // shaders now too, so the first frame (the drone's camera, or Walk and Fly) doesn't stall compiling them
+      await within(props.shown, 8000);
+      await within(scatter.loading, 4000);
+      await within(compileAll(), 10000);
       return true;
     });
     return state.loading;
@@ -182,7 +191,7 @@ export function createWorld3D({ renderer, onChange = () => {} }) {
         vertexShader: SCREEN_VERT, fragmentShader: SCREEN_FRAG, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 }));
       mesh.userData.device = src.userData.device; scene.add(mesh); devices.push(mesh);
     }
-    renderer.compileAsync?.(scene, camera)?.catch(() => {});
+    compileAll()?.catch(() => {});
   }
   const ray = new THREE.Raycaster(); ray.far = 3.2;
   /** the device under a screen point (normalised -1..1), if it's within reach */
@@ -265,14 +274,19 @@ export function createWorld3D({ renderer, onChange = () => {} }) {
     return moving;
   }
 
-  function render(cam = camera) {
+  /** Run `fn` with the renderer set up the way the farm is drawn (the 360 view shares the renderer with tone mapping
+   *  and shadows off). A shader is compiled for one such setup, so precompiling under any other is wasted. */
+  function asFarm(fn) {
     const tm = renderer.toneMapping, ex = renderer.toneMappingExposure, sh = renderer.shadowMap.enabled, st = renderer.shadowMap.type;
     renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = LIGHTS[state.time].exposure;
     renderer.shadowMap.enabled = true;
     if (st !== shadowType) renderer.shadowMap.type = shadowType;
-    renderer.render(scene, cam);
-    renderer.toneMapping = tm; renderer.toneMappingExposure = ex; renderer.shadowMap.enabled = sh;
+    try { return fn(); } finally { renderer.toneMapping = tm; renderer.toneMappingExposure = ex; renderer.shadowMap.enabled = sh; }
   }
+  /** compile every shader the farm needs, in the background where the browser can (the programs are created at once,
+   *  under the farm's renderer settings; compileAsync then waits for them to finish) */
+  function compileAll() { return asFarm(() => renderer.compileAsync?.(scene, camera)); }
+  function render(cam = camera) { asFarm(() => renderer.render(scene, cam)); }
   /** Draw the farm from another camera (the drone's), with the sun's shadows centred on it. */
   let viewArea = 0;
   function renderView(cam) {
