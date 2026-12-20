@@ -142,7 +142,13 @@ export const FRAG = /* glsl */ `precision highp float;
       if (alpha < 0.01) discard;
       vec3 rgb = (a.rgb * a.a * (1.0 - uBlend) + b.rgb * b.a * uBlend) / max(alpha, 0.0001);
       c = vec4(rgb, alpha);
-    } else if (c.a < 0.01) discard;
+    }
+    // Blender's shadow catcher leaves a faint veil of floor shadow over the whole frame, which showed as a
+    // hard-edged rectangle on the floor round the animal: drop its faintest part and fade the rest out toward
+    // the frame's edges. Mostly opaque pixels (the animal itself) are left alone.
+    float edge = smoothstep(0.0, 0.15, vUv.x) * smoothstep(0.0, 0.15, 1.0 - vUv.x) * smoothstep(0.0, 0.12, vUv.y) * smoothstep(0.0, 0.08, 1.0 - vUv.y);
+    c.a *= mix(1.0, edge * smoothstep(0.05, 0.14, c.a), 1.0 - smoothstep(0.45, 0.8, c.a));
+    if (c.a < 0.01) discard;
     gl_FragColor = vec4(c.rgb * uTint, c.a);
     gl_FragDepth = uDepth;
   }`;

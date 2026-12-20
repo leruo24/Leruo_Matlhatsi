@@ -67,9 +67,11 @@ body.exploring:not(.away) #hint { opacity: 1; }
 .card-hint { margin-top: 14px; font-size: 12px; color: #7a857d; }
 
 /* ---------- the computer ---------- */
-#os-layer { position: fixed; inset: 0; z-index: 20; opacity: 0; pointer-events: none; transition: opacity .4s var(--ease-out); background: #000; }
-#os-layer.on { opacity: 1; pointer-events: auto; }
+/* hidden as well as faded when off, so the keyboard can't tab into a computer nobody can see */
+#os-layer { position: fixed; inset: 0; z-index: 20; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .4s var(--ease-out), visibility 0s .4s; background: #000; }
+#os-layer.on { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity .4s var(--ease-out), visibility 0s; }
 #os-frame { width: 100%; height: 100%; border: 0; display: block; }
+#os-frame:focus-visible { outline: 3px solid #d2e3b3; outline-offset: -3px; }
 #back-btn { position: fixed; z-index: 22; top: 12px; right: 12px; font-size: 12px; padding: 7px 12px; border-radius: 4px; border: 0; background: #c9cfc4; color: #111; box-shadow: inset -1px -1px #2a2f29, inset 1px 1px #fff, inset -2px -2px #8e978a, inset 2px 2px #e8ece4; }
 
 @media (max-width: 700px) {
@@ -119,9 +121,11 @@ body.vr header#top, body.vr #hint, body.vr #help-btn { opacity: 0 !important; po
 .vr-btn:active { transform: scale(.98); }
 #vr.playing .vr-ui { opacity: 0; pointer-events: none; }
 .vr-welcome { position: absolute; left: 0; right: 0; bottom: 12%; margin: 0; text-align: center; font: italic 400 clamp(22px, 2.6vw, 34px) Georgia, serif; color: #fff; text-shadow: 0 2px 16px #000; opacity: 0; pointer-events: none; }
-.vr-ctrl { position: absolute; right: 22px; bottom: 18px; display: flex; gap: 16px; }
-.vr-link { background: none; border: 0; color: #e8e8e8; font-size: 13px; letter-spacing: .4px; opacity: .8; padding: 6px 2px; text-shadow: 0 1px 6px #000; }
-.vr-link:hover { opacity: 1; text-decoration: underline; }
+.vr-ctrl { position: absolute; right: 24px; bottom: 24px; display: flex; gap: 10px; }
+/* the same secondary pills as the home page's intro (css/room.css) */
+.vr-link { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 18px; border-radius: 999px; border: 1px solid #ffffff59; background: #000000c4; color: #fff; font: 500 14px system-ui, sans-serif; cursor: pointer; }
+@media (hover: hover) { .vr-link:hover { background: #000; border-color: #fff; } }
+.vr-link .snd-off { display: none; } .vr-link[aria-pressed="false"] .snd-on { display: none; } .vr-link[aria-pressed="false"] .snd-off { display: block; }
 @media (max-width: 700px) {
   .vr-office { object-position: 52% 60%; }
   .vr-ui { top: 10%; }
@@ -157,8 +161,9 @@ header#top .top-actions { order: 1; }
 }
 
 /* the tablet on the desk, opened full height over the workshop */
-#tablet-layer { position: fixed; inset: 0; z-index: 21; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; background: rgba(7, 19, 15, .85); opacity: 0; pointer-events: none; transition: opacity .35s var(--ease-out); }
-#tablet-layer.on { opacity: 1; pointer-events: auto; }
+/* hidden as well as faded when off (out of the tab order) */
+#tablet-layer { position: fixed; inset: 0; z-index: 21; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; background: rgba(7, 19, 15, .85); opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .35s var(--ease-out), visibility 0s .35s; }
+#tablet-layer.on { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity .35s var(--ease-out), visibility 0s; }
 #tablet-layer iframe { width: min(100vw, calc((100dvh - 70px) * .625)); height: calc(100dvh - 70px); border: 0; border-radius: 18px; background: #111; box-shadow: 0 25px 100px #0008; }
 #tablet-back { font: 500 15px system-ui, sans-serif; color: #f0f1e9; background: #17271de8; border: 1px solid #88927c80; border-radius: 10px; padding: 10px 16px; cursor: pointer; }
 @media (max-width: 650px) { #tablet-layer { gap: 0; justify-content: flex-start; } #tablet-layer iframe { width: 100vw; height: calc(100dvh - 52px); border-radius: 0; } #tablet-back { margin: 6px 0; } }

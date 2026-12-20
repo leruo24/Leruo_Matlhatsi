@@ -806,7 +806,7 @@ function updateIntro() {
 setTimeout(() => $("#vr-go").focus({ preventScroll: true }), 300);
 $("#vr-go").onclick = (e) => { e.stopPropagation(); putOnHeadset(); };
 $("#vr-skip").onclick = (e) => { e.stopPropagation(); fadeOutIntro(); };
-const syncVrMute = () => { vrMute.textContent = sound.enabled ? "Sound on" : "Sound off"; vrMute.setAttribute("aria-pressed", String(sound.enabled)); };
+const syncVrMute = () => { vrMute.querySelector(".snd-label").textContent = sound.enabled ? "Sound on" : "Sound off"; vrMute.setAttribute("aria-pressed", String(sound.enabled)); };
 syncVrMute();
 vrMute.onclick = (e) => { e.stopPropagation(); sound.start(); sound.toggle(); syncVrMute(); syncSound && syncSound(); };
 window.addEventListener("keydown", (e) => { if (!vrDone && e.key === "Escape") fadeOutIntro(); });

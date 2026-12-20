@@ -99,3 +99,22 @@ test('phone remote: the dock steps aside, and the help line is one short sentenc
   const touch = read('index.html').match(/<span class="rc-touch">([^<]*)</)[1];
   assert.ok(touch.length <= 56, `rc-touch is ${touch.length} chars`);
 });
+
+test("the sprite animals' floor-shadow veil fades out before the frame's edge, so no rectangle shows on the floor", () => {
+  const d = read('js/dogs.js');
+  assert.match(d, /float edge = smoothstep\(0\.0, 0\.15, vUv\.x\)/);
+  assert.match(d, /c\.a \*= mix\(1\.0, edge \* smoothstep\(/);
+  // the hens and cows draw with the same shader
+  for (const f of ['js/chickens.js', 'js/cows.js']) assert.match(read(f), /import \{ VERT, FRAG,/);
+});
+
+test("photo version: hidden layers are out of the tab order, and its intro buttons match the home page", () => {
+  const css = read('css/world.css');
+  for (const id of ['os-layer', 'tablet-layer']) {
+    assert.match(css, new RegExp(`#${id} \\{[^}]*opacity: 0; visibility: hidden;`), `${id} is hidden when off`);
+    assert.match(css, new RegExp(`#${id}\\.on \\{[^}]*visibility: visible;`));
+  }
+  assert.match(css, /\.vr-link \{ display: inline-flex;[^}]*min-height: 44px/);
+  assert.match(read('photo.html'), /id="vr-mute"[^>]*>[\s\S]*?<span class="snd-label">Sound on<\/span>/);
+  assert.match(read('os/os.css'), /\.icon:focus-visible span \{ outline: 1px dotted/);
+});

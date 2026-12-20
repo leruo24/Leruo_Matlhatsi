@@ -76,6 +76,7 @@ a { color: #0b4fb3; }
 .icon span { display: inline-block; max-width: 100%; font-size: 12px; line-height: 1.25; padding: 1px 4px; border-radius: 2px; background: rgba(8, 28, 76, .72); text-shadow: 1px 1px 1px #000; }
 .icon:focus { outline: none; }
 .icon.sel span, .icon:focus span { background: var(--sel); text-shadow: none; }
+.icon:focus-visible span { outline: 1px dotted #fff; outline-offset: 1px; }   /* XP's dotted focus rectangle: keyboard focus, not just selection */
 .icon.sel svg, .icon:focus svg { filter: drop-shadow(2px 2px 1px rgba(0,0,0,.4)) brightness(.7) sepia(1) hue-rotate(180deg) saturate(3); }
 
 /* ---------- windows (Luna) ---------- */
