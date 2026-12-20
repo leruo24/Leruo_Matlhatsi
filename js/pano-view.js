@@ -22,7 +22,7 @@ import { blend } from './motion.js';
  */
 export const PANO_DIR = 'assets/workshop-3d/';
 /** bumped whenever the renders change, so browsers never keep showing an old panorama or depth map */
-export const PANO_V = '?v=20261220c';   // trucks re-spaced and desk electronics (strips 7-10 re-rendered); before: the J79, the lit garage, the brighter night
+export const PANO_V = '?v=20261220d';   // driveway lights (strips 5-11, depth); before: trucks re-spaced, desk electronics
 /** The four lighting sets rendered in Blender (blender/timeofday.py), one per folder. */
 export const TIMES = Object.freeze(['sunrise', 'day', 'sunset', 'night']);
 /** Which set matches a local time: sunrise 05:00-07:59, day 08:00-16:29, sunset 16:30-19:29,

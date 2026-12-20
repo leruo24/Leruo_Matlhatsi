@@ -97,6 +97,8 @@ def apply(name):
             _glow(m, max(p['interior'], 0.0))
         elif m.name.startswith('Garage batten'):
             _glow(m, p['garage'])
+        elif m.name.startswith('Yard lamp glow'):   # the driveway lamps' glass: on with the yard lights
+            _glow(m, p['yard'])
         elif m.name.startswith('Lit window'):
             _glow(m, p['windows'])
         elif m.name.startswith('City beacon'):

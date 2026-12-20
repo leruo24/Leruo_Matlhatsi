@@ -24,6 +24,9 @@ const LIGHTS = {
   night: { fog: 0x0b1018, el: 38, az: 35, sun: 0x8ca6ff, sunI: 0.38, hemi: [0x24304a, 0x0c0b0a, 0.36], inside: 1.0, glow: 1.5, exposure: 0.95, garage: 1.6, yard: 2.0, sky: { turbidity: 2, rayleigh: 0.3, el: -8 } },
 };
 // the office's pendant and floor lamps (Blender positions), lit from sunset to sunrise
+// the driveway lights in blender/driveway.py (x, y, z with z the light's height above sea level, from the terrain there);
+// a test keeps the post in step with the Blender file
+const DRIVEWAY = { post: [-2.9, 26.5, 5.255], row: [3.3, 13.0, 1.6] };
 const LAMPS = [[1.05, 1.62, 2.01], [2.05, 1.62, 2.01], [-1.08, 3.99, 2.16], [-0.2, 3.8, 2.16], [0.68, 3.61, 2.16], [-4.55, -1.75, 1.55]];
 const toThree = (x, y, z, out = new THREE.Vector3()) => out.set(x, z, -y);
 const dirFrom = (az, el, out = new THREE.Vector3()) => { const a = THREE.MathUtils.degToRad(az), e = THREE.MathUtils.degToRad(el); return toThree(Math.sin(a) * Math.cos(e), Math.cos(a) * Math.cos(e), Math.sin(e), out); };
@@ -51,6 +54,15 @@ export function createWorld3D({ renderer, onChange = () => {} }) {
   const garageLamp = new THREE.PointLight(0xffebd1, 0, 9, 1.5); garageLamp.position.copy(toThree(-17.62, 32.83, 4.9));
   const yardLamp = new THREE.SpotLight(0xffdba8, 0, 18, THREE.MathUtils.degToRad(55), 0.5, 1.4); yardLamp.position.copy(toThree(-17.4, 31.6, 5.6));
   yardLamp.target.position.copy(toThree(-16.7, 27.7, 2.3)); scene.add(garageLamp, yardLamp, yardLamp.target);
+  // the driveway lights (blender/driveway.py): the bollards' glass glows on its own; three lights do the lighting, so
+  // phones don't pay for one per bollard: the lamp post's pool over the trucks, the office's floodlights over the
+  // gravel in front (one wide light for the pair), and one along the row of bollards
+  const drivePost = new THREE.SpotLight(0xffdba8, 0, 16, THREE.MathUtils.degToRad(60), 0.6, 1.4);
+  drivePost.position.copy(toThree(...DRIVEWAY.post)); drivePost.target.position.copy(toThree(DRIVEWAY.post[0], DRIVEWAY.post[1], DRIVEWAY.post[2] - 3.4));
+  const driveFlood = new THREE.SpotLight(0xffdeb0, 0, 16, THREE.MathUtils.degToRad(58), 0.6, 1.4);
+  driveFlood.position.copy(toThree(0, 4.72, 3.25)); driveFlood.target.position.copy(toThree(0, 9.5, 0));
+  const driveRow = new THREE.PointLight(0xffd6a0, 0, 11, 1.6); driveRow.position.copy(toThree(...DRIVEWAY.row));
+  scene.add(drivePost, drivePost.target, driveFlood, driveFlood.target, driveRow);
   const glows = [];
   const roofs = [];     // the office and garage roofs, lifted off in the superhero view so you can see inside
   const devices = [];   // the live screens (monitor, laptop, tablet), shared with the 360 view   // emissive materials (lamp shades, lit windows, city lights) scaled with the time of day
@@ -80,7 +92,8 @@ export function createWorld3D({ renderer, onChange = () => {} }) {
     hemi.color.set(L.hemi[0]); hemi.groundColor.set(L.hemi[1]); hemi.intensity = L.hemi[2];
     lamps.forEach((l) => { l.intensity = 6 * L.inside; });
     garageLamp.intensity = 10 * L.garage; yardLamp.intensity = 30 * L.yard;
-    glows.forEach((g) => { g.m.emissiveIntensity = g.base * (g.kind === 'lamp' ? Math.max(L.inside, 0.05) : g.kind === 'city' ? L.glow * 0.8 : L.glow); });
+    drivePost.intensity = 26 * L.yard; driveFlood.intensity = 22 * L.yard; driveRow.intensity = 5 * L.yard;
+    glows.forEach((g) => { g.m.emissiveIntensity = g.base * (g.kind === 'lamp' ? Math.max(L.inside, 0.05) : g.kind === 'city' ? L.glow * 0.8 : g.kind === 'yard' ? L.yard / 2 : L.glow); });
     // image-based light from the sky, so metal and glass pick up the right colours (cached per time of day)
     let envRT = envCache.get(state.time);
     if (!envRT) {
@@ -107,7 +120,7 @@ export function createWorld3D({ renderer, onChange = () => {} }) {
           o.castShadow = false;
         }
         if (m.emissive && (m.emissive.r + m.emissive.g + m.emissive.b) > 0.05) {
-          const kind = /^int /.test(n) ? 'lamp' : /city/.test(n) ? 'city' : 'window';
+          const kind = /^int /.test(n) ? 'lamp' : /city/.test(n) ? 'city' : /^yard lamp/.test(n) ? 'yard' : 'window';
           glows.push({ m, base: m.emissiveIntensity || 1, kind });
         }
         if (m.map && /leaf|leaves|twig/.test(n)) { m.alphaTest = 0.45; m.transparent = false; m.side = THREE.DoubleSide; o.castShadow = true; }

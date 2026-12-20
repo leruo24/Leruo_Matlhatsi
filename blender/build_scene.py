@@ -18,6 +18,7 @@ sys.path.insert(0, HERE)
 import materials as M  # noqa: E402
 import props as P      # noqa: E402
 import nature as N     # noqa: E402
+import driveway as D   # noqa: E402
 import vehicles as V   # noqa: E402
 import animals as A    # noqa: E402
 import assets as AS    # noqa: E402
@@ -171,6 +172,7 @@ def build():
     N.trees(mats)
     AS.grass_blades()
     N.buildings(mats, extra)
+    D.driveway_lights()    # bollards and a lamp post along the gravel (lit with the yard lights)
     F.farm(mats, extra)
     F.mountains(mats)
     F.city(mats, extra)

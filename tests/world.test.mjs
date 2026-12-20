@@ -161,3 +161,15 @@ test('the dogs are rigged 3D models in the 360 view and in Walk/Fly, not sprites
   const rig = readFileSync(new URL('../js/dog3d.js', import.meta.url), 'utf8');
   for (const b of ['hips', 'neck', 'head', 'tail', 'thigh.L', 'arm.R', 'forearm.L', 'shin.R']) assert.ok(rig.includes(`'${b}'`), b);
 });
+
+test('driveway lights: the same post in the 360 render and Walk/Fly, switched with the yard lights', () => {
+  const py = readFileSync(new URL('../blender/driveway.py', import.meta.url), 'utf8');
+  const js = readFileSync(new URL('../js/world3d.js', import.meta.url), 'utf8');
+  const [, px, py_] = py.match(/POST = \(([-\d.]+), ([-\d.]+)\)/);
+  const [, jx, jy] = js.match(/post: \[([-\d.]+), ([-\d.]+), [-\d.]+\]/);
+  assert.deepEqual([+jx, +jy], [+px, +py_], 'the lamp post is in the same place');
+  assert.match(py, /'Yard light bollard/); assert.match(py, /'Yard light post'/); assert.match(py, /'Yard lamp glow'/);
+  assert.match(readFileSync(new URL('../blender/timeofday.py', import.meta.url), 'utf8'), /startswith\('Yard lamp glow'\)/);
+  assert.match(js, /g\.kind === 'yard' \? L\.yard/, 'the lamp glass glows only with the yard lights in Walk/Fly');
+  assert.match(readFileSync(new URL('../blender/build_scene.py', import.meta.url), 'utf8'), /D\.driveway_lights\(\)/);
+});
