@@ -9,9 +9,9 @@ pat = re.compile(r'((?:src|href)=")((?!https?:|//|data:|#)[^"?]+\.(?:js|css))(?:
 for p in pages:
     f = root / p
     if not f.exists(): continue
-    s = f.read_text()
+    s = f.read_text(encoding="utf-8")
     n = pat.sub(lambda m: f"{m.group(1)}{m.group(2)}?v={ver}{m.group(3)}", s)
-    if n != s: f.write_text(n); print("stamped", p)
+    if n != s: f.write_text(n, encoding="utf-8"); print("stamped", p)
 
 # Modules imported by other modules (import ... from './pano-view.js') are not in the HTML, so the
 # pass above can't stamp them, and a browser could pair a new look-around.js with an old cached
@@ -22,10 +22,10 @@ imp = re.compile(r'(<script type="importmap">)(.*?)(</script>)', re.S)
 mods = sorted(f.name for f in (root / "js").glob("*.js"))
 for p in ["index.html", "photo.html"]:
     f = root / p
-    s = f.read_text(); m = imp.search(s)
+    s = f.read_text(encoding="utf-8"); m = imp.search(s)
     if not m: continue
     data = json.loads(m.group(2)); imports = data.setdefault("imports", {})
     for k in [k for k in imports if k.startswith("./js/")]: del imports[k]
     for name in mods: imports[f"./js/{name}"] = f"./js/{name}?v={ver}"
     n = s[:m.start(2)] + json.dumps(data, separators=(",", ":")) + s[m.end(2):]
-    if n != s: f.write_text(n); print("import map", p, len(mods), "modules")
+    if n != s: f.write_text(n, encoding="utf-8"); print("import map", p, len(mods), "modules")

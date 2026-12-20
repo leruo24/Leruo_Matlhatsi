@@ -5,7 +5,7 @@ import { readFileSync, statSync } from 'node:fs';
 test('the 3D farm is the home page, with 360, Walk and Fly views', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   for (const m of ['hd', 'walk', 'fly']) assert.ok(html.includes(`data-mode="${m}"`), m);
-  assert.ok(html.includes('href="photo.html"'), 'small link to the photo version');
+  assert.ok(html.includes('href="photo.html?skip"'), 'the version switch links to the photo version');
   const old = readFileSync(new URL('../look-around.html', import.meta.url), 'utf8');
   assert.match(old, /location\.replace\('\.\/'/, 'old address forwards to the home page');
 });

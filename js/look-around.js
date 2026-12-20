@@ -407,12 +407,12 @@ function syncRemote() {
 }
 function openRemote() {
   closeDogPanel(); closeDogCard();
-  pano?.pilot.take(); rc.hidden = false; droneBtn.setAttribute('aria-expanded', 'true'); syncRemote();
+  pano?.pilot.take(); rc.hidden = false; document.body.classList.add('rc-open'); droneBtn.setAttribute('aria-expanded', 'true'); syncRemote();
   $('#stick-right').focus({ preventScroll: true });
   if (yawTarget || pitchTarget) centre();   // the drone flies over the farm, in front of you
   startCamera(); wake();
 }
-function closeRemote() { if (fpv.full) leaveDrone(); rc.hidden = true; droneBtn.setAttribute('aria-expanded', 'false'); wake(); }
+function closeRemote() { if (fpv.full) leaveDrone(); rc.hidden = true; document.body.classList.remove('rc-open'); droneBtn.setAttribute('aria-expanded', 'false'); wake(); }
 droneBtn.onclick = () => { if (rc.hidden) openRemote(); else closeRemote(); };
 $('#rc-close').onclick = () => { closeRemote(); droneBtn.focus(); };
 $('#rc-home').onclick = () => { pano?.pilot.home(); syncRemote(); say('Flying home, over the front yard.'); wake(); };
@@ -518,8 +518,9 @@ function chooseDog(i) {
   $('#dog-status').textContent = `Walking the ${dogName(i)}. Drag the stick, or use the arrow keys or WASD.`;
 }
 function openDogPanel(i = 0) {
-  if (!dogs?.ready) return;
-  closeFlight(); closeDogCard();
+  if (!dogs?.ready) { say('The dogs are still on their way. Try Walk a dog again in a moment.'); return; }
+  if (!rc.hidden) closeRemote();
+  closeDogCard();
   dogPanel.hidden = false; dogBtn.setAttribute('aria-expanded', 'true');
   chooseDog(i); $('#dog-stick').focus(); wake();
 }
@@ -565,7 +566,7 @@ $('#help-close').onclick = () => { toggleHelp(false); $('#help-btn').focus(); };
 if (coarse) document.body.classList.add('touch');
 
 // the intro: the office, the headset, then this view
-const intro = createIntro({ view: canvas, skip: params.has('nointro'), onDone: () => { canvas.focus({ preventScroll: true }); wake(); } });
+const intro = createIntro({ view: canvas, skip: params.has('nointro') || !!window.LM?.skipIntro, onDone: () => { window.LM?.introSeen(); canvas.focus({ preventScroll: true }); wake(); } });
 farmSound = intro.sound; farmSound.timeOfDay = currentTime(); farmSound.scene3d = true;
 
 /* ---- mute, at any time: the button by the help button, or the M key (remembered between visits) ---- */

@@ -54,6 +54,7 @@
     if (w) w.el.style.zIndex = ++z;
   }
 
+  const phoneLayout = () => matchMedia("(max-width: 720px)").matches;   // same breakpoint as os.css
   function openWindow(id, { title, icon, width = 520, height = 400, x, y, render, menubar = false, toolbar = false, status = null, maximized = false }) {
     if (open.has(id)) {
       const w = open.get(id);
@@ -61,6 +62,7 @@
       focusWin(id);
       return w;
     }
+    if (phoneLayout()) $("#balloon").hidden = true;   // a phone window fills the screen; the desktop tip would only cover it
     const desk = $("#desktop").getBoundingClientRect();
     width = Math.min(width, desk.width - 20);
     height = Math.min(height, desk.height - 20);
@@ -864,6 +866,7 @@
     setTimeout(() => $("#wl-user") && $("#wl-user").focus(), 50);
   }
   function showBalloon() {
+    if (phoneLayout() && [...open.values()].some((w) => !w.el.classList.contains("min"))) return;
     setTimeout(() => SFX.notify(), 900);
     balloon.hidden = false; balloon.classList.remove("out");
     clearTimeout(showBalloon.t);

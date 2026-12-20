@@ -596,7 +596,7 @@ function patDog(i) {
 }
 const hintEl = $("#hint");
 const HINTS = {
-  explore: "Move your mouse to look around · click the computer to take a seat · ? for help",
+  explore: "Move your mouse to look around. Select the computer to enter it. Help explains the rest.",
   seated: "Click the screen to log in · Esc to stand up",
 };
 function takeSeat() {
@@ -612,7 +612,7 @@ function setMode(m) {
   document.body.classList.toggle("exploring", m !== "intro");
   document.body.classList.toggle("away", m === "monitor" || m === "os");
   document.body.classList.toggle("seated", m === "seated");
-  if (HINTS[m]) hintEl.textContent = aspect() < 1.2 ? (m === "seated" ? "Tap the screen to log in" : "Drag to look around · tap the computer · ? for help") : HINTS[m];
+  if (HINTS[m]) hintEl.textContent = aspect() < 1.2 ? (m === "seated" ? "Tap the screen to log in" : "Drag to look around. Tap the computer to enter it.") : HINTS[m];
   postU.uFocusAmt.value = 0;
 }
 function backToRoom() {
@@ -682,7 +682,7 @@ canvas.addEventListener("pointermove", (e) => {
     const id = hitTest(e.clientX, e.clientY);
     if (id !== hoverId) setHover(id);
     if (id) {
-      tooltip.textContent = HOTSPOTS[id].dog !== undefined || HOTSPOTS[id].direct || mode === "seated" ? HOTSPOTS[id].label : "Take a seat";
+      tooltip.textContent = HOTSPOTS[id].dog !== undefined || HOTSPOTS[id].direct || mode === "seated" ? HOTSPOTS[id].label : "Enter computer";
       tooltip.style.transform = `translate(${e.clientX + 16}px, ${e.clientY + 14}px)`;
       tooltip.hidden = false;
     } else tooltip.hidden = true;
@@ -756,6 +756,7 @@ const span = (t, a, b) => ease((t - a) / (b - a));
 function finishIntro() {
   if (vrDone) return;
   vrDone = true;
+  window.LM?.introSeen();
   vr.classList.add("gone");
   canvas.style.filter = "";
   document.body.classList.remove("vr");
@@ -801,24 +802,15 @@ function updateIntro() {
   sound.nature = span(t, 1.8, 4.4);
   if (t > 4.6) finishIntro();
 }
-// first click: the office (and its noise) comes to life; browsers only allow sound after a click
-const vrGate = $("#vr-gate");
-vr.classList.add("gated");
-$("#vr-enter").onclick = (e) => {
-  e.stopPropagation();
-  sound.start();
-  sound.nature = 0;
-  vrGate.classList.add("out");
-  vr.classList.remove("gated");
-  setTimeout(() => $("#vr-go").focus(), 900);
-};
+// one step, as on the home page: Put on the headset also turns the sound on (browsers only allow sound after a click)
+setTimeout(() => $("#vr-go").focus({ preventScroll: true }), 300);
 $("#vr-go").onclick = (e) => { e.stopPropagation(); putOnHeadset(); };
 $("#vr-skip").onclick = (e) => { e.stopPropagation(); fadeOutIntro(); };
 const syncVrMute = () => { vrMute.textContent = sound.enabled ? "Sound on" : "Sound off"; vrMute.setAttribute("aria-pressed", String(sound.enabled)); };
 syncVrMute();
 vrMute.onclick = (e) => { e.stopPropagation(); sound.start(); sound.toggle(); syncVrMute(); syncSound && syncSound(); };
 window.addEventListener("keydown", (e) => { if (!vrDone && e.key === "Escape") fadeOutIntro(); });
-if (params.has("skip")) { vrGate.classList.add("out"); vr.classList.add("gone"); vrDone = true; document.body.classList.remove("vr"); sound.nature = 1; queueMicrotask(() => setMode("explore")); }
+if (params.has("skip") || window.LM?.skipIntro) { vr.classList.add("gone"); vrDone = true; document.body.classList.remove("vr"); sound.nature = 1; queueMicrotask(() => setMode("explore")); }
 $("#cv-btn").onclick = (e) => { e.stopPropagation(); pendingOpen = { page: "resume" }; sitDown(); };
 const helpBtn = $("#help-btn"), helpCard = $("#card");
 function showHelp() {
@@ -829,7 +821,7 @@ function showHelp() {
     <h2>${esc(Hp.title || "Welcome to my workshop")}</h2>
     <ol class="help-steps">${(Hp.steps || []).map((x) => `<li><b>${esc(x[0])}</b> ${esc(x[1])}</li>`).join("")}</ol>
     ${Hp.tips ? `<ul>${Hp.tips.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
-    <div class="card-actions"><button class="card-btn solid" data-seat>Take a seat</button><button class="card-btn" data-close>Keep looking around</button></div>`;
+    <div class="card-actions"><button class="card-btn solid" data-seat>Enter computer</button><button class="card-btn" data-close>Keep looking around</button><a class="card-btn" href="photo.html?intro">Replay intro</a></div>`;
   helpCard.hidden = false;
   requestAnimationFrame(() => helpCard.classList.add("show"));
   helpCard.querySelector(".card-close").onclick = (e) => { e.stopPropagation(); hideHelp(); };
@@ -863,7 +855,9 @@ wallpaper.onload = () => drawScreen();
 /* ------------------------------------------------------------------ *
  *  Loop
  * ------------------------------------------------------------------ */
+let helpTop = 0;   // the "?" stays below the header and on screen when a narrow window crops the desk out of view
 function onResize() {
+  helpTop = (document.querySelector("header#top")?.getBoundingClientRect().bottom || 0) + 30;
   renderer.setSize(window.innerWidth, window.innerHeight, false);
   const pr = renderer.getPixelRatio();
   rt.setSize(Math.round(window.innerWidth * pr), Math.round(window.innerHeight * pr));
@@ -890,7 +884,7 @@ function frame() {
   const dt = Math.min(0.05, elapsed);
   if (document.hidden) return;
   updateIntro();
-  officeMotion.draw(dt, !vrDone && !vr.classList.contains("gated"), reduceMotion);
+  officeMotion.draw(dt, !vrDone, reduceMotion);
   sound.update(dt);
   if (mode === "os") return;
   if (!vrDone && !vr.classList.contains("playing")) return;
@@ -947,7 +941,9 @@ function frame() {
   {
     const show = mode === "intro" || mode === "explore" || mode === "seated";
     helpBtn.style.display = show ? "" : "none";
-    if (show) { const [hx2, hy2] = imgToScreen(560, 565); helpBtn.style.transform = `translate(${hx2}px, ${hy2}px)`; }
+    if (show) { const [hx2, hy2] = imgToScreen(560, 565);
+      const hx3 = Math.min(Math.max(hx2, 30), innerWidth - 30), hy3 = Math.min(Math.max(hy2, helpTop), innerHeight - 30);
+      helpBtn.style.transform = `translate(${hx3}px, ${hy3}px)`; }
   }
   sound.view = { cx: view.cx, hw: view.hh * aspect() };
 

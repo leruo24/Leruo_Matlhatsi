@@ -119,11 +119,11 @@ header,footer,.top-btns{transition:opacity .25s var(--ease-out)}
 /* ---- view modes: 360 view, Walk, Fly (js/world3d.js) ---- */
 .modes{display:inline-flex;align-items:center;border:1px solid var(--ui-line);border-radius:999px;background:rgba(15,24,19,.94);padding:3px;gap:2px}
 .modes-label{padding:0 8px 0 12px;font:500 13px system-ui,sans-serif;color:#c9d3c2}
-.modes button{border:0;min-height:38px;background:transparent;color:#f3f1ea;font:600 14px/1 system-ui,sans-serif;padding:0 14px;border-radius:999px;cursor:pointer}
+.modes button{border:0;min-height:44px;background:transparent;color:#f3f1ea;font:600 14px/1 system-ui,sans-serif;padding:0 14px;border-radius:999px;cursor:pointer}
 @media(hover:hover){.modes button:hover{background:#ffffff1f}}
 .modes button[aria-pressed="true"]{background:#e8f0dc;color:#13201a;box-shadow:0 1px 3px #0006}
 .modes button:focus-visible{outline:2px solid #e8f0dc;outline-offset:2px}
-.photo-link{display:inline-flex;align-items:center;font-size:14px;background:var(--ui-bg)}
+
 body.world .dock,body.world .direction-pad,body.world #pc,body.world #bench-card,body.world #dog-card,body.world #dog-panel,body.world #drone-panel,body.world #readout{display:none!important}
 #w-ui{position:fixed;inset:0;pointer-events:none;z-index:3}
 #w-hint{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);margin:0;padding:10px 16px;border-radius:999px;background:rgba(14,20,17,.78);color:#f3f1ea;font:500 14px system-ui,sans-serif;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis}
@@ -152,7 +152,7 @@ button:not(.remote-stick):not(:disabled):active{transform:scale(.97)}
 /* the intro: one clear step. A soft dark pool behind the words keeps them readable over the bright office */
 .vr-ui{display:flex;flex-direction:column;align-items:center;padding:64px 24px 72px;background:radial-gradient(closest-side,#000000d9,#000000c2 72%,#0000);width:min(1040px,100%);top:calc(13% - 40px)}
 .vr-ui h1{margin:0 0 24px}
-.vr-what{margin:16px 0 0;max-width:34ch;font:500 15px/1.45 system-ui,sans-serif;color:#fff;text-shadow:0 1px 3px #000,0 0 14px #000}
+
 /* header: title, time, view switcher; Sound and Help sit apart at the top right */
 header{gap:10px;padding-right:260px}
 header .eyebrow{margin:0}
@@ -182,7 +182,7 @@ footer>.primary{display:flex;flex-direction:column;justify-content:center;align-
   .modes-label{padding:0 6px 0 10px}
   .modes button{min-height:44px;padding:0 13px}
   footer{padding:12px;gap:10px}
-  .photo-link{order:1;min-height:44px;padding:0 14px;font-size:13px}
+
   footer>.primary{order:2;margin-left:auto;min-height:60px;padding:0 18px}
   .toast{bottom:158px}
   .side-panel{bottom:158px;max-height:calc(100dvh - 330px)}
@@ -241,17 +241,18 @@ body.world #rc{display:none!important}
 .fpv-hud::after{content:"";position:absolute;left:50%;top:50%;width:26px;height:26px;margin:-13px 0 0 -13px;border:1.5px solid #ffffffb0;border-radius:50%;box-shadow:0 0 4px #0008}
 #fpv-hud .fpv-exit{position:absolute;top:14px;left:16px;display:flex;align-items:center;gap:6px;pointer-events:auto;background:#121315d9;border-color:#4d5157;border-radius:999px}
 #fpv-hud .fpv-exit .ico{width:18px;height:18px}
-body.fpv header,body.fpv footer,body.fpv .help-btn,body.fpv .photo-link,body.fpv #w-ui{display:none!important}
+body.fpv header,body.fpv footer,body.fpv .help-btn,body.fpv #w-ui{display:none!important}
 body.fpv #rc{left:50%;right:auto;bottom:14px;transform:translateX(-50%);width:min(520px,calc(100vw - 24px))}
 body.fpv .rc-mount,body.fpv #rc .rc-close{display:none}
 body.fpv .rc-body{margin-top:0;background:linear-gradient(180deg,#3b3e43d9,#232528e6)}
 @media(max-width:650px){
   #rc{left:8px;right:8px;bottom:8px;width:auto}
   #rc .rc-stick{width:92px;height:92px}.rc-thumb{width:36px;height:36px}
-  .rc-body{padding:14px 12px 10px;gap:4px}
+  .rc-body{padding:34px 12px 10px;gap:4px}   /* room for Close above the right stick */
   #rc .rc-key{padding:6px 9px;font-size:12px}
   #rc .rc-close{right:-4px}
   body.fpv #rc{width:calc(100vw - 16px);bottom:8px}
+  body.rc-open footer{visibility:hidden}   /* the remote takes the bottom of a phone; Close brings the dock back */
   .fpv-hud .rc-osd{top:64px;font-size:12px;gap:10px}
 }
 @media(max-height:560px){#rc{bottom:8px}.rc-help{display:none}#rc .rc-stick{width:80px;height:80px}.rc-mount{border-width:6px}}
@@ -284,3 +285,13 @@ body.fpv .rc-body{margin-top:0;background:linear-gradient(180deg,#3b3e43d9,#2325
 .boot.still .boot-ink,.boot.still #boot-rule{stroke-dashoffset:0!important}
 .boot.still #boot-dot{transform:scale(1);opacity:1;transition:none}
 .boot.still .boot-tag{opacity:1;transform:rotate(-1.6deg);transition:none}
+/* the version switch (the same control, in the same place, on photo.html: css/world.css) */
+.version-switch{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border-radius:999px;background:var(--ui-bg);border:1px solid var(--ui-line);color:#f3f6ea;font:600 15px/1 system-ui;text-decoration:none;white-space:nowrap}
+.version-switch .ico{width:18px;height:18px;flex:none}
+@media(hover:hover) and (pointer:fine){.version-switch:hover{background:#2c4433}}
+/* the intro was seen on an earlier visit (js/version.js): never flash the logo or the headset intro */
+.intro-seen #boot,.intro-seen #vr{display:none!important}
+.help a.text-link{display:inline-flex;align-items:center;margin-top:6px;padding:0 14px;font-size:14px}
+
+/* side panels (Help, Walk a dog) stop above the dock and scroll inside instead of covering it */
+@media(min-width:651px){.side-panel{max-height:calc(100dvh - 210px);overflow:auto;overscroll-behavior:contain}}

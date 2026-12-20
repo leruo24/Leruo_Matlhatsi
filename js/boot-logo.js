@@ -32,7 +32,8 @@
     const s = document.createElement('script'); s.type = 'module';
     s.src = document.getElementById('site-main').href; document.body.appendChild(s);
   }
-  if (params.has('nointro')) { boot.remove(); ready(); return; }
+  // ?nointro, or the intro already seen on an earlier visit or before switching versions (js/version.js)
+  if (params.has('nointro') || window.LM?.skipIntro) { boot.remove(); ready(); return; }
 
   const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
   const later = (ms) => new Promise((r) => setTimeout(r, ms));
