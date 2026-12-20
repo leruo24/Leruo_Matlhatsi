@@ -3,8 +3,8 @@ Export blender/workshop.blend as a compressed glTF model for the walk and superh
     python export_web.py ../assets/world/farm.glb
 
 What it does to a copy of the scene (the .blend itself is not saved):
-  * leaves out the dogs, the cows, the hair curves (grass blades, fur), hidden helpers, lights and cameras
-    (the page draws its own light, and the 360 view keeps the live animals);
+  * leaves out the dogs, the cows, the Land Cruiser, the hair curves (grass blades, fur), hidden helpers, lights
+    and cameras (the page draws its own light and its own Land Cruiser, and the 360 view keeps the live animals);
   * thins heavy meshes with a Decimate modifier: detailed in and around the office, lighter out on the farm,
     very light for the far city;
   * turns procedural colours (noise-mixed wood, soil, etc.) into a single representative colour, which glTF
@@ -27,6 +27,8 @@ def tree(o):
     for c in o.children: tree(c)
 for n in DOG_ROOTS:
     if n in bpy.data.objects: tree(bpy.data.objects[n])
+# the Land Cruiser: Walk and Fly draw a detailed model in its place (js/props3d.js), the 360 view keeps this one
+if 'Land Cruiser' in bpy.data.objects: tree(bpy.data.objects['Land Cruiser'])
 for o in bpy.data.objects:
     if o.name.endswith('(cow)') or o.type in ('CURVES', 'LIGHT', 'CAMERA') or o.hide_render:
         tree(o)

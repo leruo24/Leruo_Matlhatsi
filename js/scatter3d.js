@@ -1,0 +1,89 @@
+// Wild grass along the farm's edges in the walk and superhero views: seed-head tufts and patches of grass cards
+// along the fence lines, round the dam and where the yard's gravel meets the grass. The places were baked once
+// from the farm model (assets/world/scatter.json: on the grass only, off the gravel, paths, fields and water,
+// clear of the coop and of everything the walk map keeps you away from).
+// Drawn as instanced meshes in 12 m squares. Each square is an LOD: the full models close up, the light ones
+// further out, nothing past 55 m. Over the last few metres the grass shrinks away instead of popping, and it sways
+// a little in the wind; both are worked out per camera in the vertex shader, so the drone's camera gets the same.
+// Models: "Grass" by Asia Matusik and "Realtime Grass" by mfhscoobydoo, CC BY 4.0 (credits in README.md).
+import * as THREE from 'three';
+
+const URL = 'assets/world/';
+const CHUNK = 12, NEAR = 18, FAR = 55, FADE = 12;
+const toThree = (x, y, z, out = new THREE.Vector3()) => out.set(x, z, -y);
+
+export function createScatter({ scene, loader, after }) {
+  const group = new THREE.Group(); group.name = 'Scatter'; scene.add(group);
+  const wind = { value: 0 };
+  let ready = false;
+
+  const mats = new Map();
+  /** the model's own material, double-sided with a hard alpha edge, plus the distance shrink and the wind */
+  function fieldMaterial(src) {
+    if (mats.has(src)) return mats.get(src);
+    const m = src.clone();
+    m.side = THREE.DoubleSide; m.transparent = false; m.alphaTest = Math.max(m.alphaTest || 0, 0.4);
+    m.onBeforeCompile = (sh) => {
+      sh.uniforms.uWind = wind;
+      sh.vertexShader = 'uniform float uWind;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+#ifdef USE_INSTANCING
+  vec3 iw = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+  float sway = sin(uWind * 1.7 + iw.x * 0.35 + iw.z * 0.27) * 0.045 + sin(uWind * 2.9 + iw.z * 0.6) * 0.02;
+  transformed.xz += sway * max(transformed.y, 0.0);
+  transformed *= 1.0 - smoothstep(${(FAR - FADE).toFixed(1)}, ${FAR.toFixed(1)}, distance(iw, cameraPosition));
+#endif`);
+    };
+    m.customProgramCacheKey = () => 'scatter';
+    mats.set(src, m);
+    return m;
+  }
+
+  /** one instanced mesh per part of the model, for the given placements, relative to the square's centre */
+  function instanced(model, items, centre) {
+    const out = new THREE.Group(), m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+    model.updateMatrixWorld(true);
+    model.traverse((part) => {
+      if (!part.isMesh) return;
+      const im = new THREE.InstancedMesh(part.geometry, fieldMaterial(part.material), items.length);
+      items.forEach(([x, y, z, yaw, k], i) => {
+        toThree(x, y, z, p).sub(centre); q.setFromAxisAngle(up, yaw); s.setScalar(k);
+        m.compose(p, q, s).multiply(part.matrixWorld); im.setMatrixAt(i, m);
+      });
+      im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere();
+      im.castShadow = false; im.receiveShadow = true;
+      out.add(im);
+    });
+    return out;
+  }
+
+  async function load() {
+    await after?.catch?.(() => {});
+    const get = (n) => loader.loadAsync(URL + 'props/' + n + '.glb').then((g) => g.scene);
+    const [data, tuft, tuftHi, patch, patchHi] = await Promise.all([
+      fetch(URL + 'scatter.json').then((r) => r.json()), get('grass_tuft'), get('grass_tuft_hi'), get('grass_patch'), get('grass_patch_hi'),
+    ]);
+    const models = { tuft: [tuft, tuftHi], patch: [patch, patchHi] };
+    const squares = new Map();
+    for (const type of Object.keys(models)) for (const it of data[type] ?? []) {
+      const key = Math.floor(it[0] / CHUNK) + ',' + Math.floor(it[1] / CHUNK);
+      if (!squares.has(key)) squares.set(key, { tuft: [], patch: [] });
+      squares.get(key)[type].push(it);
+    }
+    for (const sq of squares.values()) {
+      const all = [...sq.tuft, ...sq.patch], n = all.length;
+      const centre = toThree(all.reduce((a, i) => a + i[0], 0) / n, all.reduce((a, i) => a + i[1], 0) / n, all.reduce((a, i) => a + i[2], 0) / n);
+      const near = new THREE.Group(), far = new THREE.Group();
+      for (const type of Object.keys(models)) if (sq[type].length) {
+        far.add(instanced(models[type][0], sq[type], centre)); near.add(instanced(models[type][1], sq[type], centre));
+      }
+      const lod = new THREE.LOD(); lod.position.copy(centre);
+      lod.addLevel(near, 0); lod.addLevel(far, NEAR); lod.addLevel(new THREE.Object3D(), FAR);
+      group.add(lod);
+    }
+    ready = true;
+  }
+  const loading = load().catch((e) => console.warn('grass not loaded:', e));
+
+  function update(dt) { wind.value += dt; }
+  return { group, update, loading, get ready() { return ready; } };
+}

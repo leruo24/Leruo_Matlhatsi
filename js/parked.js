@@ -6,6 +6,9 @@ export const FRONT_Z = [0, 1], FRONT_NEG_X = [-1, 0], FRONT_NEG_Z = [0, -1];
 // parked things: centre (Blender x, y), heading in degrees, the footprint kept clear on the walk map, and the
 // distance (m) out to which the full model is drawn. z, when given, is the floor height (the garage's slab).
 export const PARKED = [
+  // the cream Land Cruiser J79 on the gravel (the farm model for Walk and Fly is exported without the old code-built
+  // one: blender/export_web.py)
+  { name: 'landcruiser', at: [-4.8, 17.0], heading: -18, front: FRONT_Z, box: [2.65, 0.95], near: 14 },
   // side by side with the Land Cruiser (centre -4.8, 17.0, facing -18 degrees), 3.25 m to its right (a parking
   // space's width between the bodies), the same way round
   { name: 'hilux', at: [-5.80, 13.91], heading: -18, front: FRONT_Z, box: [2.75, 1.2], near: 12 },

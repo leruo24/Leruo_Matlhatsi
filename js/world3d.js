@@ -12,6 +12,7 @@ import { Sky } from 'three/addons/objects/Sky.js';
 import { NavGrid } from './dogs.js';
 import { blend } from './motion.js';
 import { createProps } from './props3d.js';
+import { createScatter } from './scatter3d.js';
 
 const EYE = 1.62;
 // sun direction and light per time of day (blender/timeofday.py: elevation and azimuth of the lamp)
@@ -49,7 +50,7 @@ export function createWorld3D({ renderer, onChange = () => {} }) {
   const devices = [];   // the live screens (monitor, laptop, tablet), shared with the 360 view   // emissive materials (lamp shades, lit windows, city lights) scaled with the time of day
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envCache = new Map();
-  let nav = null, props = null, lowQuality = false, shadowType = THREE.PCFSoftShadowMap;
+  let nav = null, props = null, scatter = null, lowQuality = false, shadowType = THREE.PCFSoftShadowMap;
   const baseShadowSize = matchMedia('(pointer: coarse)').matches ? 1024 : 2048;
   function setQuality(low) {
     if (low === lowQuality) return;
@@ -123,6 +124,7 @@ export function createWorld3D({ renderer, onChange = () => {} }) {
       scene.add(gltf.scene);
       // the dogs, hens, vehicles and drone follow on their own; the farm doesn't wait for them
       props = createProps({ scene, loader, nav, renderer });
+      scatter = createScatter({ scene, loader, after: props.loading });   // grass on the edges, after the props
       state.loaded = true;
       setTime(state.time);
       const uploaded = new Set();
@@ -256,6 +258,7 @@ export function createWorld3D({ renderer, onChange = () => {} }) {
     }
     sun.target.position.copy(camera.position); sun.target.updateMatrixWorld();
     props?.update(dt, state.mode === 'walk' ? state.pos : null, state.still);
+    scatter?.update(dt);
     const roll = state.mode === 'fly' ? THREE.MathUtils.clamp(-mx * 0.12, -0.12, 0.12) : 0;
     camera.rotation.set(state.pitch, state.yaw, 0); camera.rotation.z += (roll - camera.rotation.z) * blend(6, dt);
     camera.fov = state.fov; camera.updateProjectionMatrix();
@@ -280,9 +283,9 @@ export function createWorld3D({ renderer, onChange = () => {} }) {
     render(cam);
   }
   /** Keep the yard alive (hens, dogs, the other drone) when it's seen from the drone rather than walked. */
-  function animate(dt) { props?.update(dt, null, state.still); }
+  function animate(dt) { props?.update(dt, null, state.still); scatter?.update(dt); }
   function resize(w, h) { camera.aspect = w / h; camera.updateProjectionMatrix(); }
 
   return { state, input, load, enter, exit, setTime, setQuality, update, render, renderView, animate, resize, key, look, camera, scene, addScreens, pick,
-    get active() { return !!state.mode && state.loaded; }, get props() { return props; } };
+    get active() { return !!state.mode && state.loaded; }, get props() { return props; }, get scatter() { return scatter; } };
 }

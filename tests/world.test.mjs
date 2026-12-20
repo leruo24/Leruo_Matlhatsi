@@ -66,3 +66,45 @@ test('the 360 dogs and hens keep off the parked vehicles', async () => {
   blockParked(g, 0.5);
   assert.equal(g.isFree(x, y), false);
 });
+
+const glbJson = (n) => { const buf = readFileSync(new URL(`../assets/world/props/${n}.glb`, import.meta.url)); return JSON.parse(buf.subarray(20, 20 + buf.readUInt32LE(12)).toString()); };
+
+test('the Land Cruiser and the wild grass are compressed, small, credited and free of badges', () => {
+  const files = [['landcruiser', 2e6], ['landcruiser_hi', 4e6], ['grass_tuft', 2e6], ['grass_tuft_hi', 4e6], ['grass_patch', 2e6], ['grass_patch_hi', 4e6]];
+  for (const [n, max] of files) {
+    const size = statSync(new URL(`../assets/world/props/${n}.glb`, import.meta.url)).size;
+    assert.ok(size > 1e4 && size < max, `${n}.glb is ${(size / 1e6).toFixed(2)} MB`);
+    assert.ok(glbJson(n).extensionsUsed?.includes('EXT_meshopt_compression'), `${n} is meshopt-compressed`);
+  }
+  for (const n of ['landcruiser', 'landcruiser_hi']) {
+    const names = JSON.stringify([glbJson(n).nodes, glbJson(n).meshes, glbJson(n).materials]);
+    assert.doesNotMatch(names, /toyota|logo|badge|number|plate|text_|Text_LC/i, `${n}: no badge, lettering or plate parts`);
+  }
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8'), readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
+  for (const who of ['DR1KING100K', 'Asia Matusik', 'mfhscoobydoo']) {
+    assert.ok(html.includes(who), `${who} credited on the site`);
+    assert.ok(readme.includes(who), `${who} credited in the README`);
+  }
+  assert.match(readme, /CC BY 4\.0/);
+});
+
+test('the Land Cruiser is parked where the 360 scene has its own, and the web export leaves that one out', () => {
+  const props = readFileSync(new URL('../js/parked.js', import.meta.url), 'utf8');
+  assert.match(props, /name: 'landcruiser', at: \[-4\.8, 17\.0\], heading: -18/);
+  assert.match(props, /name: 'hilux'/, 'the pickup still parks beside it');
+  assert.match(readFileSync(new URL('../blender/export_web.py', import.meta.url), 'utf8'), /tree\(bpy\.data\.objects\['Land Cruiser'\]\)/);
+});
+
+test('the grass placements are on the farm, clear of the coop, and not too many', () => {
+  const data = JSON.parse(readFileSync(new URL('../assets/world/scatter.json', import.meta.url), 'utf8'));
+  const all = [...data.tuft, ...data.patch];
+  assert.ok(data.tuft.length > 20 && data.patch.length > 20 && all.length < 4000, `${data.tuft.length} tufts, ${data.patch.length} patches`);
+  for (const [x, y, z, yaw, s] of all) {
+    assert.ok(Math.hypot(x, y - 6) < 61 && Number.isFinite(z) && Number.isFinite(yaw) && s > 0.2 && s < 1.5);
+    assert.ok(Math.hypot(x + 3.5, y + 11) >= 5, 'clear of the coop');
+    assert.ok(Math.hypot(x + 4.8, y - 17) > 2.4, 'not under the Land Cruiser');
+  }
+  const src = readFileSync(new URL('../js/scatter3d.js', import.meta.url), 'utf8');
+  assert.match(src, /InstancedMesh/); assert.match(src, /THREE\.LOD/);
+  assert.match(readFileSync(new URL('../js/world3d.js', import.meta.url), 'utf8'), /createScatter\(/);
+});

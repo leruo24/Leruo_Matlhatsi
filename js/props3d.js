@@ -1,7 +1,7 @@
 // Models in the walk and superhero views, loaded after the farm so the farm shows first:
 //   a pug and a golden retriever by the front of the office (they turn to look at you when you come near),
 //   four hens around the coop (they walk, stop and peck, using the hen's own skeleton),
-//   a pickup parked side by side with the Land Cruiser, a single-seater and a fastback in the garage,
+//   a Land Cruiser pickup and a second pickup parked side by side, a single-seater and a fastback in the garage,
 //   and a drone that circles the yard.
 // Each model comes in two versions: a light one that loads first and is used from a distance, and the full one
 // (barely or not at all simplified, 2048 px textures) that replaces it close up.
@@ -40,7 +40,21 @@ export function createProps({ scene, loader, nav, renderer }) {
     lods[name] = lod;
     return inner;
   }
-  function ground(x, y) { return nav?.groundAt(x, y) ?? 0; }
+  /** ground height (m): from the walk map where it has one, otherwise straight down onto the farm's ground (the
+   *  map ends at y = 17, halfway along the Land Cruiser, and keeps no height under things baked in as obstacles) */
+  const ray = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0);
+  function ground(x, y) {
+    if (nav?.height) {
+      const [i, j] = nav.cellOf(x, y);
+      if (i >= 0 && j >= 0 && i < nav.w && j < nav.h && nav.height[j * nav.w + i] !== 255) return nav.groundAt(x, y);
+    }
+    const terrain = scene.getObjectByName('Ground');
+    if (!terrain) return nav?.groundAt?.(x, y) ?? 0;
+    terrain.updateWorldMatrix(true, true);
+    ray.set(toThree(x, y, 500), down);
+    const hit = ray.intersectObject(terrain, true)[0];
+    return hit ? hit.point.y : 0;
+  }
   /** sit a vehicle on the terrain: height from its four corners, and pitch and roll to match the slope */
   function settle(holder, x, y, a, halfL, halfW) {
     const fx = Math.cos(a), fy = Math.sin(a), sx = -fy, sy = fx;
@@ -54,10 +68,10 @@ export function createProps({ scene, loader, nav, renderer }) {
 
   async function load() {
     const get = (n) => loader.loadAsync(URL + n + '.glb');
-    const [hilux, f1, mustang, pug, retriever, dr, ...henScenes] = await Promise.all([
-      get('hilux'), get('f1'), get('mustang'), get('pug'), get('retriever'), get('drone'), ...Array.from({ length: HENS }, () => get('hen')),
+    const [landcruiser, hilux, f1, mustang, pug, retriever, dr, ...henScenes] = await Promise.all([
+      get('landcruiser'), get('hilux'), get('f1'), get('mustang'), get('pug'), get('retriever'), get('drone'), ...Array.from({ length: HENS }, () => get('hen')),
     ]);
-    const models = { hilux, f1, mustang, pug, retriever };
+    const models = { landcruiser, hilux, f1, mustang, pug, retriever };
 
     for (const p of PARKED) {
       // holder: place and heading; tilt: the slope under the wheels; then the model itself

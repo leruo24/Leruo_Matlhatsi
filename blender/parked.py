@@ -16,6 +16,7 @@ from mathutils import Vector, Matrix
 # front: the model's own front in Blender axes after import (glTF +Z becomes Blender -Y);
 # z: the floor height when it's a slab (the garage), else the terrain under the four corners.
 PARKED = [
+    dict(name='landcruiser', at=(-4.8, 17.0), heading=-18, front=(0, -1), half=(2.65, 0.95)),
     dict(name='hilux', at=(-5.80, 13.91), heading=-18, front=(0, -1), half=(2.75, 1.2)),
     dict(name='f1', at=(-19.547, 35.133), z=2.302, heading=-80, front=(-1, 0), half=(2.55, 0.95)),
     dict(name='mustang', at=(-16.593, 35.655), z=2.302, heading=-80, front=(0, 1), half=(2.45, 1.2)),
