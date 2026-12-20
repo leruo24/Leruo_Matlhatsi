@@ -247,7 +247,7 @@ try {
   const manager = new THREE.LoadingManager(() => { say(coarse ? 'Ready. Drag to look around.' : 'Ready · drag or use the arrow keys to look around. Home re-centres.'); wake(); });
   const loader = new THREE.TextureLoader(manager);
   pano = createPanoView({ scene, loader, renderer, camera, onChange: wake, time: currentTime() });
-  dogs = createDogs({ scene, camera, renderer, onChange: wake, sound, time: currentTime() });
+  dogs = createDogs({ scene, camera, renderer, onChange: wake, sound, time: currentTime(), canSee: (x, y, z) => pano.canSee(x, y, z) });
   // the cows and hens are far away: their sprite sheets wait until the room is sharp (or 6 s),
   // so the panorama and the dogs get the bandwidth first
   const farAnimals = () => {

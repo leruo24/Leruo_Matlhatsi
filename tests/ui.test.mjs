@@ -19,3 +19,11 @@ test("the drone's camera precompiles the farm the way it draws it, and can't wai
   assert.match(l, /couldn't start/);
   assert.match(read('index.html'), /id="fpv-retry"[^>]*>Try again</);
 });
+
+test('the 360 dogs only go out into the yard where you can see them from the desk', () => {
+  const d = read('js/dogs.js');
+  assert.match(d, /canSee = \(\) => true/);
+  assert.match(d, /if \(!inside\) \{[\s\S]*?canSee\(x, y, gz \+ 0\.05\)[\s\S]*?canSee\(x, y, gz \+ 0\.5\)[\s\S]*?canSee\(nx, ny/);
+  assert.match(read('js/pano-view.js'), /function canSee\(x, y, z, slack = 0\.35\)/);
+  assert.match(read('js/look-around.js'), /canSee: \(x, y, z\) => pano\.canSee\(x, y, z\)/);
+});

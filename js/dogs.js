@@ -159,7 +159,7 @@ function ballMaterial() {
   });
 }
 
-export function createDogs({ scene, camera, renderer, onChange = () => {}, sound = null, time = 'day' }) {
+export function createDogs({ scene, camera, renderer, onChange = () => {}, sound = null, time = 'day', canSee = () => true }) {
   const group = new THREE.Group(); scene.add(group);
   const state = { ready: false, dogs: [], nav: null, ball: null, light: null, control: -1, axes: [0, 0] };
 
@@ -246,6 +246,14 @@ export function createDogs({ scene, camera, renderer, onChange = () => {}, sound
       const r = Math.random(), inside = r < 0.9;
       const x = inside ? rand(-4.5, 3.7) : rand(-2.0, 6.0), y = inside ? (r < 0.6 ? rand(1.2, 4.0) : rand(-2.8, 1.2)) : rand(6.0, 9.5);
       if (!nav.isFree(x, y) || Math.hypot(x - d.x, y - d.y) < 1.2) continue;
+      // outside, only where you can see its paws from the desk: the yard right behind the desk is hidden by it, and a
+      // dog there shows from the shoulders up, as if it were standing on the desk
+      // (and the ground 0.8 m nearer you too, so some yard shows in front of it rather than the edge of the desk)
+      if (!inside) {
+        const k = 1 - 0.8 / Math.hypot(x, y), nx = x * k, ny = y * k;
+        const gz = nav.groundAt(x, y);
+        if (!canSee(x, y, gz + 0.05) || !canSee(x, y, gz + 0.5) || !canSee(nx, ny, nav.groundAt(nx, ny) + 0.05)) continue;
+      }
       const p = nav.path(d.x, d.y, x, y);
       if (p) return p;
     }

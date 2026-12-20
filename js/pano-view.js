@@ -191,6 +191,31 @@ export function createPanoView({ scene, loader, renderer, camera, onChange = () 
     renderer.initTexture?.(depthTex); uniforms.tDepth.value = depthTex; uniforms.uDepthOn.value = 1; onChange();
   });
   depthTex.colorSpace = THREE.NoColorSpace; depthTex.minFilter = depthTex.magFilter = THREE.NearestFilter; depthTex.generateMipmaps = false;
+  // The same distances on the CPU, below the horizon only (where things stand on the ground), read once on first use.
+  let floorDepth = null;
+  function readFloorDepth() {
+    const img = depthTex.image; if (!img?.width) return null;
+    const W = img.width, H = img.height, rows = Math.ceil(H * (0.5 * Math.PI) / (DEPTH.top + 0.5 * Math.PI));   // latitude -90..0
+    const c = document.createElement('canvas'); c.width = W; c.height = rows;
+    const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, H - rows, W, rows, 0, 0, W, rows);
+    const px = g.getImageData(0, 0, W, rows).data, t = new Uint16Array(W * rows);
+    for (let i = 0; i < t.length; i++) t[i] = px[i * 4] * 256 + px[i * 4 + 1];
+    return { W, H, rows, t };
+  }
+  const _see = new THREE.Vector3();
+  /** Can the eye see this ground point (Blender metres), or is something in the render in front of it? Used to keep
+   *  the live animals off spots where only the top of them would show over the furniture (a dog in the yard right
+   *  behind the desk looks as if it's standing on the desk). True until the depth map is in. */
+  function canSee(x, y, z, slack = 0.35) {
+    if (uniforms.uDepthOn.value < 0.5) return true;
+    floorDepth ||= readFloorDepth(); if (!floorDepth) return true;
+    const v = _see.set(x, z - 1.6, -y), dist = v.length(); v.divideScalar(dist || 1);
+    const lat = Math.asin(Math.max(-1, Math.min(1, v.y))); if (lat >= 0) return true;
+    const { W, H, rows, t } = floorDepth;
+    const u = 0.5 + Math.atan2(v.x, -v.z) / (2 * Math.PI), vd = (lat + 0.5 * Math.PI) / (DEPTH.top + 0.5 * Math.PI);
+    const row = Math.min(rows - 1, Math.max(0, Math.floor((1 - vd) * H) - (H - rows))), col = Math.min(W - 1, Math.max(0, Math.floor(u * W)));
+    return decodeDepth(t[row * W + col] >> 8, t[row * W + col] & 255) >= dist - slack;
+  }
   const quality = () => (uniforms.uTiles.value > 1 ? (set === PANO.high ? '8K' : '4K') : 'preview');
 
   // the screens: flat quads exactly where the monitor, laptop and tablet screens are in the scene,
@@ -299,6 +324,7 @@ export function createPanoView({ scene, loader, renderer, camera, onChange = () 
     setTime(t) { if (!TIMES.includes(t) || t === time) return; time = t; applyLight(); loadSet(); onChange(); },
     screen(key) { return screens.find((s) => s.key === key)?.mesh; },
     get depthReady() { return uniforms.uDepthOn.value > 0.5; },
+    canSee,
     update(dt, reduced) {
       clock += dt;
       updateDrone(dt, clock, reduced);
