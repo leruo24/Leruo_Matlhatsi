@@ -17,10 +17,11 @@ import { createScatter } from './scatter3d.js';
 const EYE = 1.62;
 // sun direction and light per time of day (blender/timeofday.py: elevation and azimuth of the lamp)
 const LIGHTS = {
-  sunrise: { fog: 0xd9b9a8, el: 9, az: 62, sun: 0xffc29e, sunI: 2.2, hemi: [0xffd9c2, 0x4a3b30, 0.55], inside: 0.6, glow: 0.6, exposure: 0.65, sky: { turbidity: 8, rayleigh: 2.5, el: 3.5 } },
-  day: { fog: 0xbfd0e2, el: 48, az: -35, sun: 0xfff2e0, sunI: 3.0, hemi: [0xcfe3ff, 0x5a4a38, 0.9], inside: 0.0, glow: 0.0, exposure: 0.55, sky: { turbidity: 5, rayleigh: 1.2, el: 48 } },
-  sunset: { fog: 0xd8a283, el: 10, az: -28, sun: 0xff9e57, sunI: 2.4, hemi: [0xffc49a, 0x3c2c22, 0.5], inside: 0.6, glow: 0.8, exposure: 0.7, sky: { turbidity: 9, rayleigh: 3, el: 2 } },
-  night: { fog: 0x0b1018, el: 38, az: 35, sun: 0x8ca6ff, sunI: 0.25, hemi: [0x24304a, 0x0c0b0a, 0.25], inside: 1.0, glow: 1.5, exposure: 0.9, sky: { turbidity: 2, rayleigh: 0.3, el: -8 } },
+  sunrise: { fog: 0xd9b9a8, el: 9, az: 62, sun: 0xffc29e, sunI: 2.2, hemi: [0xffd9c2, 0x4a3b30, 0.55], inside: 0.6, glow: 0.6, exposure: 0.65, garage: 0.8, yard: 0.6, sky: { turbidity: 8, rayleigh: 2.5, el: 3.5 } },
+  day: { fog: 0xbfd0e2, el: 48, az: -35, sun: 0xfff2e0, sunI: 3.0, hemi: [0xcfe3ff, 0x5a4a38, 0.9], inside: 0.0, glow: 0.0, exposure: 0.55, garage: 0.7, yard: 0, sky: { turbidity: 5, rayleigh: 1.2, el: 48 } },
+  sunset: { fog: 0xd8a283, el: 10, az: -28, sun: 0xff9e57, sunI: 2.4, hemi: [0xffc49a, 0x3c2c22, 0.5], inside: 0.6, glow: 0.8, exposure: 0.7, garage: 0.9, yard: 1.0, sky: { turbidity: 9, rayleigh: 3, el: 2 } },
+  // night matches the brighter 360 render (blender/timeofday.py, December 2026): moon 0.25 -> 0.38, sky 0.25 -> 0.36
+  night: { fog: 0x0b1018, el: 38, az: 35, sun: 0x8ca6ff, sunI: 0.38, hemi: [0x24304a, 0x0c0b0a, 0.36], inside: 1.0, glow: 1.5, exposure: 0.95, garage: 1.6, yard: 2.0, sky: { turbidity: 2, rayleigh: 0.3, el: -8 } },
 };
 // the office's pendant and floor lamps (Blender positions), lit from sunset to sunrise
 const LAMPS = [[1.05, 1.62, 2.01], [2.05, 1.62, 2.01], [-1.08, 3.99, 2.16], [-0.2, 3.8, 2.16], [0.68, 3.61, 2.16], [-4.55, -1.75, 1.55]];
@@ -45,6 +46,11 @@ export function createWorld3D({ renderer, onChange = () => {} }) {
   const farLand = new THREE.Mesh(new THREE.CircleGeometry(30000, 48).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x3d4a2a }));
   farLand.position.y = -1.2; farLand.receiveShadow = false; scene.add(farLand);
   const lamps = LAMPS.map(([x, y, z]) => { const l = new THREE.PointLight(0xffcc94, 0, 9, 1.6); l.position.copy(toThree(x, y, z)); scene.add(l); return l; });
+  // the garage's ceiling light over the cars' noses and the floodlight over its door, as in the 360 render
+  // (blender/nature.py); always in the scene, so changing the time of day never changes the shaders
+  const garageLamp = new THREE.PointLight(0xffebd1, 0, 9, 1.5); garageLamp.position.copy(toThree(-17.62, 32.83, 4.9));
+  const yardLamp = new THREE.SpotLight(0xffdba8, 0, 18, THREE.MathUtils.degToRad(55), 0.5, 1.4); yardLamp.position.copy(toThree(-17.4, 31.6, 5.6));
+  yardLamp.target.position.copy(toThree(-16.7, 27.7, 2.3)); scene.add(garageLamp, yardLamp, yardLamp.target);
   const glows = [];
   const roofs = [];     // the office and garage roofs, lifted off in the superhero view so you can see inside
   const devices = [];   // the live screens (monitor, laptop, tablet), shared with the 360 view   // emissive materials (lamp shades, lit windows, city lights) scaled with the time of day
@@ -73,6 +79,7 @@ export function createWorld3D({ renderer, onChange = () => {} }) {
     scene.fog.color.set(L.fog); farLand.material.color.set(state.time === 'night' ? 0x0d100c : 0x3d4a2a);
     hemi.color.set(L.hemi[0]); hemi.groundColor.set(L.hemi[1]); hemi.intensity = L.hemi[2];
     lamps.forEach((l) => { l.intensity = 6 * L.inside; });
+    garageLamp.intensity = 10 * L.garage; yardLamp.intensity = 30 * L.yard;
     glows.forEach((g) => { g.m.emissiveIntensity = g.base * (g.kind === 'lamp' ? Math.max(L.inside, 0.05) : g.kind === 'city' ? L.glow * 0.8 : L.glow); });
     // image-based light from the sky, so metal and glass pick up the right colours (cached per time of day)
     let envRT = envCache.get(state.time);

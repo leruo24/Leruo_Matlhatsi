@@ -182,8 +182,15 @@ def buildings(m, extra):
                          open_front=(5.8, 2.5), inner=extra['dark_interior'])
     box('Garage ceiling', (6.7, 6.2, 0.05), (0, 0, 2.98), extra['dark_interior'], bevel=0, parent=gar)
     lo = light_area('Garage light', (0, 0, 2.6), 3.0, 260, color=(1, 0.9, 0.78)); lo.parent = gar
+    # a second ceiling panel over the cars' noses, just inside the door, so the cars read from the office at any hour
+    lo = light_area('Garage light front', (0, -2.2, 2.7), 2.4, 200, color=(1, 0.92, 0.82)); lo.parent = gar
+    # a floodlight over the door, aimed down at the yard in front of the garage (on from sunset to sunrise)
+    fl = bpy.data.lights.new('Yard light', 'SPOT'); fl.energy = 900; fl.color = (1.0, 0.86, 0.66)
+    fl.spot_size = math.radians(110); fl.spot_blend = 0.5; fl.shadow_soft_size = 0.15
+    fo = bpy.data.objects.new('Yard light', fl); fo.location = (0, -3.45, 3.3); fo.rotation_euler = (math.radians(-50), 0, 0)   # spot looks down local -Z; tip it out over the yard (-Y)
+    bpy.context.scene.collection.objects.link(fo); fo.parent = gar
     # LED batten strips on the ceiling, as in the photo, and a concrete floor
-    strip = M.emission('LED batten', (1, 0.93, 0.82), 25.0)
+    strip = M.emission('Garage batten', (1, 0.93, 0.82), 25.0)
     for x in (-2.0, 0.0, 2.0):
         for y in (-1.8, 0.4, 2.2):
             box('LED batten', (1.2, 0.06, 0.03), (x, y, 2.95), strip, bevel=0, parent=gar)

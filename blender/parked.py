@@ -1,11 +1,11 @@
 """
 Put the Walk/Fly vehicles (assets/world/props/) into the scene for the 360 render, exactly where
-js/parked.js parks them: the Hilux beside the Land Cruiser, the F1 car and the Mustang in the
-garage. They aren't part of workshop.blend because farm.glb is exported from it and the page loads
+js/parked.js parks them: the J79 Land Cruiser on the gravel, the Hilux beside the garage door, the
+F1 car and the Mustang in the garage. They aren't part of workshop.blend because farm.glb is exported from it and the page loads
 the cars separately (with a full-detail close-up version).
 
 Blender can't read the site's meshopt-compressed files, so decompress them first:
-    node tools/decompress_props.mjs /tmp/props_dec hilux_hi f1_hi mustang_hi
+    node tools/decompress_props.mjs /tmp/props_dec landcruiser_hi hilux_hi f1_hi mustang_hi
 then set PARKED=/tmp/props_dec for render.py or render_depth.py.
 """
 import math, os
@@ -17,9 +17,9 @@ from mathutils import Vector, Matrix
 # z: the floor height when it's a slab (the garage), else the terrain under the four corners.
 PARKED = [
     dict(name='landcruiser', at=(-4.8, 17.0), heading=-18, front=(0, -1), half=(2.65, 0.95)),
-    dict(name='hilux', at=(-5.80, 13.91), heading=-18, front=(0, -1), half=(2.75, 1.2)),
-    dict(name='f1', at=(-19.547, 35.133), z=2.302, heading=-80, front=(-1, 0), half=(2.55, 0.95)),
-    dict(name='mustang', at=(-16.593, 35.655), z=2.302, heading=-80, front=(0, 1), half=(2.45, 1.2)),
+    dict(name='hilux', at=(-12.0, 33.5), heading=-80, front=(0, -1), half=(2.75, 1.2)),
+    dict(name='f1', at=(-19.443, 34.542), z=2.302, heading=-80, front=(-1, 0), half=(2.55, 0.95)),
+    dict(name='mustang', at=(-16.489, 35.064), z=2.302, heading=-80, front=(0, 1), half=(2.45, 1.2)),
 ]
 
 

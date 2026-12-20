@@ -22,7 +22,7 @@ import { blend } from './motion.js';
  */
 export const PANO_DIR = 'assets/workshop-3d/';
 /** bumped whenever the renders change, so browsers never keep showing an old panorama or depth map */
-export const PANO_V = '?v=20261220';
+export const PANO_V = '?v=20261220b';   // full re-render: the J79, the moved Hilux, the lit garage, the brighter night
 /** The four lighting sets rendered in Blender (blender/timeofday.py), one per folder. */
 export const TIMES = Object.freeze(['sunrise', 'day', 'sunset', 'night']);
 /** Which set matches a local time: sunrise 05:00-07:59, day 08:00-16:29, sunset 16:30-19:29,
@@ -40,7 +40,8 @@ export const LIGHT = Object.freeze({
   sunrise: { az: 62, el: 9, sun: 0xffc49e, sunI: 1.6, sky: 0xb8b4d0, ground: 0x6b5a48, hemiI: 0.9, sprite: 0.88, birds: true },
   day: { az: -35, el: 50, sun: 0xfff4e6, sunI: 2.4, sky: 0xcfe0ff, ground: 0x8a7d62, hemiI: 1.2, sprite: 1.0, birds: true },
   sunset: { az: -28, el: 14, sun: 0xffa060, sunI: 2.0, sky: 0xd9b49a, ground: 0x6e5440, hemiI: 0.85, sprite: 0.9, birds: true },
-  night: { az: 35, el: 38, sun: 0x9fb4ff, sunI: 0.25, sky: 0x26304a, ground: 0x0c0d12, hemiI: 0.35, sprite: 0.32, birds: false },
+  // night: brighter to match the December 2026 render (moon and sky raised in blender/timeofday.py)
+  night: { az: 35, el: 38, sun: 0x9fb4ff, sunI: 0.38, sky: 0x26304a, ground: 0x0c0d12, hemiI: 0.45, sprite: 0.38, birds: false },
 });
 export const PANO = Object.freeze({
   low: 'pano-2k.jpg',                                         // 2048x1024, shown first

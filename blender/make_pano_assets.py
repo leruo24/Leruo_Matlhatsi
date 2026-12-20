@@ -10,13 +10,22 @@ from PIL import Image, ImageFilter
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(os.path.dirname(HERE), 'assets', 'workshop-3d', os.environ.get('TIME', ''))
-strips = [Image.open(p).convert('RGB') for p in sys.argv[1:]]   # top strip first
-W = strips[0].width
-H = sum(s.height for s in strips)
-assert H == W // 2, (W, H)
-pano = Image.new('RGB', (W, H)); y = 0
-for s in strips:
-    pano.paste(s, (0, y)); y += s.height
+import numpy as np
+strips = [np.asarray(Image.open(p).convert('RGB'), dtype=np.float32) for p in sys.argv[1:]]   # top strip first
+n = len(strips); W = strips[0].shape[1]; H = W // 2; h = H // n
+# render.py adds the same overlap (MARGIN rows) above and below each strip, except at the poles; older renders have none
+m = (strips[0].shape[0] - h) if n > 1 else 0
+assert all(s.shape[0] == h + (m if i > 0 else 0) + (m if i < n - 1 else 0) for i, s in enumerate(strips)), [s.shape for s in strips]
+acc = np.zeros((H, W, 3), np.float32); wsum = np.zeros((H, 1, 1), np.float32)
+for i, s in enumerate(strips):
+    top = i * h - (m if i > 0 else 0)
+    w = np.ones(s.shape[0], np.float32)
+    if m:   # linear cross-fade across the 2m rows each pair of strips shares
+        ramp = (np.arange(2 * m, dtype=np.float32) + 0.5) / (2 * m)
+        if i > 0: w[:2 * m] = ramp
+        if i < n - 1: w[-2 * m:] = ramp[::-1]
+    acc[top:top + s.shape[0]] += s * w[:, None, None]; wsum[top:top + s.shape[0]] += w[:, None, None]
+pano = Image.fromarray(np.clip(acc / wsum + 0.5, 0, 255).astype(np.uint8))
 # a light unsharp mask restores the softness of the denoised render, and a higher JPEG quality keeps
 # small text and thin edges crisp; the 2K preview stays light because it only shows while the rest loads
 pano = pano.filter(ImageFilter.UnsharpMask(radius=1.1, percent=55, threshold=2))

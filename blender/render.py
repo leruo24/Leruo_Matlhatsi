@@ -5,7 +5,7 @@ Render a view of blender/workshop.blend.
 'front' uses the camera matched to the approved photo; 'pano' is the 360-degree view from the
 same eye. TIME=sunrise|day|sunset|night applies a time-of-day preset (timeofday.py). With NODOGS=1 in the environment the three dogs are left out, and with NOCOWS=1 the
 cows: the 360 page draws them live, walking. PARKED=<folder> adds the Walk/Fly vehicles (parked.py). Long renders can be split into horizontal strips ("tile 0/4", top first), each rendered
-as a narrow band of latitude, and stitched with make_pano_assets.py.
+as a narrow band of latitude with MARGIN (default 32) rows of overlap above and below, and stitched with make_pano_assets.py.
 """
 import os, sys, time
 import bpy
@@ -54,7 +54,13 @@ if tile:
     top = math.pi / 2 - math.pi * i / n
     cam.latitude_max, cam.latitude_min = top, top - math.pi / n
     cam.longitude_min, cam.longitude_max = -math.pi, math.pi
-    s.render.resolution_y = (width // 2) // n
+    # MARGIN extra rows above and below (not past the poles): each strip is denoised on its own, so its edge rows
+    # come out a little different from its neighbour's; make_pano_assets.py cross-fades the overlap instead of
+    # butting the strips together, which left visible bands on the floor (December 2026)
+    m = int(os.environ.get('MARGIN', '32')); H = width // 2; dl = math.pi / H
+    up = m if i > 0 else 0; dn = m if i < n - 1 else 0
+    cam.latitude_max, cam.latitude_min = top + up * dl, top - math.pi / n - dn * dl
+    s.render.resolution_y = H // n + up + dn
 s.render.filepath = out
 t = time.time()
 bpy.ops.render.render(write_still=True)

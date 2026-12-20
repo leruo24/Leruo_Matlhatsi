@@ -9,12 +9,13 @@ export const PARKED = [
   // the cream Land Cruiser J79 on the gravel (the farm model for Walk and Fly is exported without the old code-built
   // one: blender/export_web.py)
   { name: 'landcruiser', at: [-4.8, 17.0], heading: -18, front: FRONT_Z, box: [2.65, 0.95], near: 14 },
-  // side by side with the Land Cruiser (centre -4.8, 17.0, facing -18 degrees), 3.25 m to its right (a parking
-  // space's width between the bodies), the same way round
-  { name: 'hilux', at: [-5.80, 13.91], heading: -18, front: FRONT_Z, box: [2.75, 1.2], near: 12 },
-  // the garage's two bays, noses out
-  { name: 'f1', at: [-19.547, 35.133], z: 2.302, heading: -80, front: FRONT_NEG_X, box: [2.55, 0.95], near: 20 },
-  { name: 'mustang', at: [-16.593, 35.655], z: 2.302, heading: -80, front: FRONT_NEG_Z, box: [2.45, 1.2], near: 20 },
+  // beside the garage, right of its door and lined up with it, nose toward the office (December 2026: it used to
+  // stand beside the Land Cruiser, where from the desk it hid the garage). From the desk it sits behind the Land
+  // Cruiser's line of sight, so neither the garage door (24 to 33 degrees left) nor the main view is covered.
+  { name: 'hilux', at: [-12.0, 33.5], heading: -80, front: FRONT_Z, box: [2.75, 1.2], near: 16 },
+  // the garage's two bays, noses out, 0.6 m nearer the door than before so they catch the light from the yard
+  { name: 'f1', at: [-19.443, 34.542], z: 2.302, heading: -80, front: FRONT_NEG_X, box: [2.55, 0.95], near: 20 },
+  { name: 'mustang', at: [-16.489, 35.064], z: 2.302, heading: -80, front: FRONT_NEG_Z, box: [2.45, 1.2], near: 20 },
 ];
 
 /** keep the parked vehicles' footprints (plus `margin` metres) off a walk map */

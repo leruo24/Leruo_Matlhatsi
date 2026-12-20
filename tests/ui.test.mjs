@@ -118,3 +118,29 @@ test("photo version: hidden layers are out of the tab order, and its intro butto
   assert.match(read('photo.html'), /id="vr-mute"[^>]*>[\s\S]*?<span class="snd-label">Sound on<\/span>/);
   assert.match(read('os/os.css'), /\.icon:focus-visible span \{ outline: 1px dotted/);
 });
+
+test('the re-rendered 360 view and Walk/Fly agree: the J79 in place of the code-built Land Cruiser, a lit garage, a brighter night', async () => {
+  // the code-built Land Cruiser is out of the 360 scene; the J79 comes in through parked.py with the others
+  assert.doesNotMatch(read('blender/vehicles.py'), /^\s+land_cruiser\(\)/m, 'vehicles() no longer builds the old Land Cruiser');
+  const py = read('blender/parked.py');
+  assert.match(py, /'landcruiser'/);
+  // the Hilux no longer stands between the desk and the garage door (24 to 33 degrees left of straight ahead)
+  const { PARKED } = await import('../js/parked.js');
+  const hilux = PARKED.find((p) => p.name === 'hilux'), lc = PARKED.find((p) => p.name === 'landcruiser');
+  const bearing = ([x, y]) => Math.atan2(-x, y) * 180 / Math.PI;   // degrees left of the desk's line of sight
+  assert.ok(Math.hypot(...hilux.at) > Math.hypot(...lc.at) + 10, 'the Hilux is parked well behind the Land Cruiser');
+  assert.ok(Math.abs(bearing(hilux.at) - bearing(lc.at)) < 8, 'and behind it as seen from the desk');
+  // the garage stays lit at every hour, the floodlight from sunset to sunrise, and night is brighter
+  const t = read('blender/timeofday.py');
+  assert.match(t, /'night': dict\([^\n]*energy=0\.14[^\n]*sky=0\.42/);
+  assert.match(t, /garage=1\.6, yard=2\.0/);
+  const w = read('js/world3d.js');
+  assert.match(w, /night: \{[^}]*sunI: 0\.38[^}]*garage: 1\.6, yard: 2\.0/);
+  assert.match(w, /garageLamp\.intensity = \d+ \* L\.garage; yardLamp\.intensity = \d+ \* L\.yard;/);
+  assert.match(read('js/pano-view.js'), /night: \{[^}]*sunI: 0\.38[^}]*sprite: 0\.38/);
+  // the panoramas and depth map changed, so their version tag did too
+  assert.notEqual(read('js/pano-view.js').match(/PANO_V = '([^']+)'/)[1], '?v=20261220');
+  // strips overlap and are cross-faded, so the denoiser's edges never meet
+  assert.match(read('blender/render.py'), /MARGIN/);
+  assert.match(read('blender/make_pano_assets.py'), /cross-fade|crossfade|cross fade/i);
+});

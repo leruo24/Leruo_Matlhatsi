@@ -402,8 +402,7 @@ def land_cruiser(m, loc, rot):
 
 
 def vehicles(m):
-    # the cream Land Cruiser on the gravel, nose toward the right
-    x, y = -4.8, 17.0
-    land_cruiser(m, (x, y, _height(x, y)), math.radians(-18))
+    # The cream Land Cruiser on the gravel is now the J79 model the page loads in Walk and Fly (js/parked.js; the 360
+    # render adds it with parked.py), so the code-built one above (land_cruiser) is no longer placed in the scene.
     # the garage's two cars (the single-seater and the fastback) are full models that the page loads in Walk and
     # Fly (js/props3d.js), so the garage itself is left empty here
